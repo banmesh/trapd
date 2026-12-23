@@ -1,0 +1,75 @@
+services:
+  trapd:
+    profiles: ["trapd"]
+    build: .
+    restart: unless-stopped
+    environment:
+      TRAPD_SERVICES: "ftp:2121,pop3:1110,imap:1143,redis:6379"
+      TRAPD_LOG: /var/log/trapd/trapd.log
+      TRAPD_HOSTNAME: ${TRAPD_HOSTNAME:-mail.example.com}
+      TRAPD_MAX_CONN: ${TRAPD_MAX_CONN:-200}
+      TRAPD_IDLE: ${TRAPD_IDLE:-30}
+      TRAPD_MAX_CMDS: ${TRAPD_MAX_CMDS:-20}
+    ports:
+      - "${TRAPD_FTP_PORT:-21}:2121"
+      - "${TRAPD_POP3_PORT:-110}:1110"
+      - "${TRAPD_IMAP_PORT:-143}:1143"
+      - "${TRAPD_REDIS_PORT:-6379}:6379"
+    volumes:
+      - ./trapd-logs:/var/log/trapd
+    networks:
+      - trap
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+          cpus: "0.5"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  trapd-extra:
+    profiles: ["trapd-extra"]
+    build: .
+    restart: unless-stopped
+    environment:
+      TRAPD_SERVICES: "postgres:5432,mysql:3306,vnc:5900,rdp:3389,memcached:11211"
+      TRAPD_LOG: /var/log/trapd/trapd-extra.log
+      TRAPD_HOSTNAME: ${TRAPD_HOSTNAME:-mail.example.com}
+      TRAPD_MAX_CONN: ${TRAPD_MAX_CONN:-200}
+      TRAPD_IDLE: ${TRAPD_IDLE:-30}
+      TRAPD_MAX_CMDS: ${TRAPD_MAX_CMDS:-20}
+    ports:
+      - "${TRAPD_PG_PORT:-5432}:5432"
+      - "${TRAPD_MYSQL_PORT:-3306}:3306"
+      - "${TRAPD_VNC_PORT:-5900}:5900"
+      - "${TRAPD_RDP_PORT:-3389}:3389"
+      - "${TRAPD_MEMCACHED_PORT:-11211}:11211"
+    volumes:
+      - ./trapd-logs:/var/log/trapd
+    networks:
+      - trap
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+          cpus: "0.5"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  trap:
+    driver: bridge
+    # NOTE: enable_ip_masquerade=false only disables NAT for outbound traffic.
+    # It does NOT block outbound connect(). Use host iptables rules on the
+    # bridge subnet to actually prevent egress (see README).
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+    ipam:
+      config:
+        - subnet: 172.31.60.0/24

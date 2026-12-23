@@ -1,0 +1,12 @@
+type: leaky
+name: local/trapd-command
+description: "trapd: command sent to honeypot"
+filter: "evt.Meta.log_type == 'trapd_command'"
+groupby: "evt.Meta.source_ip"
+capacity: 1
+leakspeed: "1m"
+blackhole: 5m
+labels:
+  service: trapd
+  type: command
+  remediation: true

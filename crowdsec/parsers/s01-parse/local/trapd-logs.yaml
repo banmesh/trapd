@@ -1,0 +1,34 @@
+name: local/trapd-logs
+description: "Parse trapd honeypot JSON logs"
+filter: "evt.Line.Labels.type == 'trapd'"
+onsuccess: next_stage
+
+nodes:
+  - filter: "JsonExtract(evt.Line.Raw, 'event') != nil"
+    statics:
+      - target: evt.StrTime
+        expression: "JsonExtract(evt.Line.Raw, 'ts')"
+      - meta: source_ip
+        expression: "JsonExtract(evt.Line.Raw, 'src_ip')"
+      - meta: service
+        expression: "JsonExtract(evt.Line.Raw, 'service')"
+      - meta: trapd_port
+        expression: "JsonExtract(evt.Line.Raw, 'port')"
+      - meta: log_type
+        expression: "sprintf('trapd_%s', JsonExtract(evt.Line.Raw, 'event'))"
+
+  - filter: "JsonExtract(evt.Line.Raw, 'event') == 'login'"
+    statics:
+      - meta: target_user
+        expression: "JsonExtract(evt.Line.Raw, 'user')"
+      - meta: trapd_password
+        expression: "JsonExtract(evt.Line.Raw, 'password')"
+      - meta: trapd_database
+        expression: "JsonExtract(evt.Line.Raw, 'database')"
+      - meta: trapd_hash
+        expression: "JsonExtract(evt.Line.Raw, 'hash')"
+
+  - filter: "JsonExtract(evt.Line.Raw, 'event') == 'command'"
+    statics:
+      - meta: trapd_command
+        expression: "JsonExtract(evt.Line.Raw, 'command')"

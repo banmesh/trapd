@@ -1,0 +1,5 @@
+filenames:
+  - /var/log/trapd/trapd.log
+  - /var/log/trapd/trapd-extra.log
+labels:
+  type: trapd
