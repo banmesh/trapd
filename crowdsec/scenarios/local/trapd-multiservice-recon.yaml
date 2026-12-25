@@ -1,0 +1,51 @@
+type: leaky
+name: local/trapd-multiservice-recon
+description: "Detect reconnaissance across multiple trapd honeypot services"
+
+filter: |
+  evt.Line.Labels.type == 'trapd' &&
+  evt.Meta.source_ip != '' &&
+  evt.Meta.service in [
+    'ftp',
+    'ssh',
+    'telnet',
+    'pop3',
+    'imap',
+    'ldap',
+    'redis',
+    'smb',
+    'rdp',
+    'mssql',
+    'snmp'
+  ] &&
+  evt.Meta.log_type in [
+    'trapd_connect',
+    'trapd_login',
+    'trapd_command',
+    'trapd_raw',
+    'trapd_snmp'
+  ]
+
+groupby: evt.Meta.source_ip
+
+# Count each service only once per bucket
+distinct: evt.Meta.service
+
+# Three different services trigger an alert
+capacity: 2
+
+# One event leaks every 5 minutes
+leakspeed: 5m
+
+# Avoid repeated alerts
+blackhole: 4h
+
+labels:
+  service: trapd
+  confidence: 3
+  spoofable: 0
+  classification:
+    - attack.T1595
+  behavior: "network:recon"
+  label: "Multi-service reconnaissance"
+  remediation: true

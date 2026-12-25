@@ -1,10 +1,11 @@
+# SNMP default community
 type: trigger
 name: local/trapd-snmp-default-community
-description: "trapd: legacy SNMP default-community probe (older logs only)"
-filter: >
+description: "trapd: legacy SNMP default-community probe"
+filter: |
   evt.Meta.log_type == 'trapd_snmp' &&
   evt.Meta.trapd_community in ['public', 'private']
-groupby: "evt.Meta.source_ip"
+groupby: evt.Meta.source_ip
 blackhole: 1h
 labels:
   service: snmp

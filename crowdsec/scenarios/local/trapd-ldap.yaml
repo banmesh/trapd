@@ -1,10 +1,11 @@
+# LDAP authentication
 type: leaky
 name: local/trapd-ldap-login
-description: "trapd: LDAP bind attempt from one source"
+description: "trapd: LDAP bind attempts"
 filter: "evt.Meta.log_type == 'trapd_login' && evt.Meta.service in ['ldap', 'ldaps']"
-groupby: "evt.Meta.source_ip"
+groupby: evt.Meta.source_ip
 capacity: 3
-leakspeed: "10s"
+leakspeed: 10s
 blackhole: 10m
 labels:
   service: ldap

@@ -1,12 +1,13 @@
+# HTTP raw probes on port 8080
 type: leaky
 name: local/trapd-raw-http
 description: "trapd: HTTP probe on raw port 8080"
-filter: >
+filter: |
   evt.Meta.log_type == 'trapd_raw' &&
   evt.Meta.trapd_port == '8080'
-groupby: "evt.Meta.source_ip"
+groupby: evt.Meta.source_ip
 capacity: 1
-leakspeed: "1m"
+leakspeed: 1m
 blackhole: 10m
 labels:
   service: http

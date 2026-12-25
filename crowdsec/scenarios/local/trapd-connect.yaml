@@ -1,10 +1,11 @@
+# Connection flood
 type: leaky
 name: local/trapd-connect-flood
 description: "trapd: connection flood"
 filter: "evt.Meta.log_type == 'trapd_connect'"
-groupby: "evt.Meta.source_ip"
+groupby: evt.Meta.source_ip
 capacity: 20
-leakspeed: "1s"
+leakspeed: 1s
 blackhole: 10m
 labels:
   service: trapd

@@ -2,9 +2,9 @@ type: leaky
 name: local/trapd-login
 description: "trapd: multiple login attempts from one source"
 filter: "evt.Meta.log_type == 'trapd_login'"
-groupby: "evt.Meta.source_ip"
+groupby: evt.Meta.source_ip
 capacity: 3
-leakspeed: "10s"
+leakspeed: 10s
 blackhole: 1m
 labels:
   service: trapd

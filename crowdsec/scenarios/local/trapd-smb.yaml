@@ -1,8 +1,9 @@
+# SMB authentication
 type: trigger
 name: local/trapd-smb-login
-description: "trapd: SMB authentication attempt from one source"
+description: "trapd: SMB authentication attempt"
 filter: "evt.Meta.log_type == 'trapd_login' && evt.Meta.service == 'smb'"
-groupby: "evt.Meta.source_ip"
+groupby: evt.Meta.source_ip
 blackhole: 1h
 labels:
   service: smb

@@ -1,8 +1,9 @@
+# SNMP probes
 type: trigger
 name: local/trapd-snmp-probe
-description: "trapd: SNMP probe from one source"
+description: "trapd: SNMP probe"
 filter: "evt.Meta.log_type == 'trapd_snmp'"
-groupby: "evt.Meta.source_ip"
+groupby: evt.Meta.source_ip
 blackhole: 10m
 labels:
   service: snmp

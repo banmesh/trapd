@@ -1,8 +1,9 @@
+# MSSQL authentication
 type: trigger
 name: local/trapd-mssql-login
-description: "trapd: MSSQL authentication attempt from one source"
+description: "trapd: MSSQL authentication attempt"
 filter: "evt.Meta.log_type == 'trapd_login' && evt.Meta.service == 'mssql'"
-groupby: "evt.Meta.source_ip"
+groupby: evt.Meta.source_ip
 blackhole: 1h
 labels:
   service: mssql
