@@ -43,6 +43,51 @@ func FTP(c *conn.Conn) error {
 			if err := c.SendStr("211-Features:\r\n UTF8\r\n211 End\r\n"); err != nil {
 				return err
 			}
+		case bytes.Equal(v, []byte("AUTH")):
+			// A real ProFTPD without mod_tls replies 502 to AUTH TLS / AUTH SSL.
+			// Telling the scanner "TLS not available" makes it fall back to
+			// USER/PASS, which gives us a login event. Replying 530 (the old
+			// behaviour) made scanners give up before trying credentials.
+			c.Ev("command", map[string]any{"command": clip(ln, 128)})
+			if err := c.SendStr("502 Command not implemented.\r\n"); err != nil {
+				return err
+			}
+		case bytes.Equal(v, []byte("PBSZ")):
+			// PBSZ is only valid after a successful AUTH; without TLS, 503.
+			c.Ev("command", map[string]any{"command": clip(ln, 128)})
+			if err := c.SendStr("503 PBSZ not allowed on insecure control connection.\r\n"); err != nil {
+				return err
+			}
+		case bytes.Equal(v, []byte("PROT")):
+			c.Ev("command", map[string]any{"command": clip(ln, 128)})
+			if err := c.SendStr("503 PROT not allowed on insecure control connection.\r\n"); err != nil {
+				return err
+			}
+		case bytes.Equal(v, []byte("NOOP")):
+			if err := c.SendStr("200 NOOP ok.\r\n"); err != nil {
+				return err
+			}
+		case bytes.Equal(v, []byte("HELP")):
+			if err := c.SendStr("214-The following commands are recognized:\r\n USER PASS QUIT SYST FEAT NOOP HELP AUTH\r\n214 Help OK.\r\n"); err != nil {
+				return err
+			}
+		case bytes.Equal(v, []byte("OPTS")):
+			// OPTS UTF8 ON is sent by modern clients; reply 200 without logging
+			// (it's not interesting and would flood the command log).
+			if err := c.SendStr("200 OPTS UTF8 ON.\r\n"); err != nil {
+				return err
+			}
+		case bytes.Equal(v, []byte("EPSV")):
+			// Data connections require login; tell the scanner to log in first.
+			c.Ev("command", map[string]any{"command": clip(ln, 128)})
+			if err := c.SendStr("530 Please login with USER and PASS.\r\n"); err != nil {
+				return err
+			}
+		case bytes.Equal(v, []byte("PASV")):
+			c.Ev("command", map[string]any{"command": clip(ln, 128)})
+			if err := c.SendStr("530 Please login with USER and PASS.\r\n"); err != nil {
+				return err
+			}
 		default:
 			c.Ev("command", map[string]any{"command": clip(ln, 128)})
 			if len(v) == 0 {

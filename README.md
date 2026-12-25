@@ -6,8 +6,9 @@ a scanner's strings can never forge another field. Nothing is executed or
 stored besides the log.
 
 Protocols: ftp, pop3, imap, redis (default) and, opt-in, postgres, mysql, vnc,
-rdp, memcached. Optional third-party honeypots (Cowrie, Mailoney) are also
-available via compose profiles — see "Optional honeypots" below.
+rdp, memcached, LDAP/LDAPS, SNMP, SMB, rsync, MSSQL, and raw HTTP/ES/MongoDB.
+Optional third-party honeypots (Cowrie, Mailoney) are also available via
+compose profiles — see "Optional honeypots" below.
 
 ## Quick start with Docker Compose
 
@@ -17,7 +18,7 @@ profiles; none start with a plain `docker compose up -d`:
 | Profile | Services | Protocols | Default host ports |
 |---|---|---|---|
 | `trapd` | trapd | ftp, pop3, imap, redis | 21, 110, 143, 6379 |
-| `trapd-extra` | trapd-extra | postgres, mysql, vnc, rdp, memcached | 5432, 3306, 5900, 3389, 11211 |
+| `trapd-extra` | trapd-extra | postgres, mysql, vnc, rdp, memcached, raw HTTP/ES/MongoDB, LDAP/LDAPS, SNMP, SMB, rsync, MSSQL | 5432, 3306, 5900, 3389, 11211, 8080, 9200, 27017, 389, 636, 161/udp, 445, 873, 1433 |
 | `cowrie` | cowrie | SSH, Telnet | 2222, 2223 |
 | `mailoney` | mailoney | SMTP | 2525 |
 
@@ -55,6 +56,12 @@ TRAPD_MYSQL_PORT=3306
 TRAPD_VNC_PORT=5900
 TRAPD_RDP_PORT=3389
 TRAPD_MEMCACHED_PORT=11211
+TRAPD_LDAP_PORT=389
+TRAPD_LDAPS_PORT=636
+TRAPD_SNMP_PORT=161
+TRAPD_SMB_PORT=445
+TRAPD_RSYNC_PORT=873
+TRAPD_MSSQL_PORT=1433
 # raw ports ( best fit in extra)
 TRAPD_RAW_HTTP_PORT=8080
 TRAPD_RAW_ES_PORT=9200
@@ -99,6 +106,30 @@ dedicated host with nothing else listening is the best setup.
 | raw |	9200	| 9200	| Elasticsearch JSON ({"query":...} or a path like / _cat/indices)|
 | raw |	27017	| 27017	| MongoDB wire protocol (OP_MSG / OP_QUERY)|
 
+### LDAP and LDAPS
+
+`ldap:389` accepts unencrypted LDAP. `ldaps:636` uses TLS from the start of
+the connection; it is not LDAP StartTLS. Enabling `ldaps` requires a matching
+certificate/key pair, supplied through `TRAPD_TLS_CERT` and `TRAPD_TLS_KEY`.
+The listener requires TLS 1.2 or newer and rejects plaintext clients.
+
+The Compose files mount `./certs` read-only at `/run/trapd/certs` and expect
+`fullchain.pem` and `privkey.pem`. For local testing, create a self-signed
+certificate whose hostname/SAN matches the client connection:
+
+```bash
+mkdir -p certs
+openssl req -x509 -newkey rsa:3072 -nodes -days 365 \
+  -keyout certs/privkey.pem -out certs/fullchain.pem \
+  -subj '/CN=trapd.example.test' \
+  -addext 'subjectAltName=DNS:trapd.example.test'
+```
+
+The private key must be readable by the container's unprivileged uid `65534`;
+keep its host permissions restricted. Do not enable the `trapd-extra` profile
+without providing both files. For direct binary use, set `TRAPD_TLS_CERT` and
+`TRAPD_TLS_KEY` to their paths on disk.
+
 ## Build and run without Docker
 ```bash
 go build -trimpath -ldflags="-s -w" -o trapd ./cmd/trapd
@@ -114,6 +145,8 @@ TRAPD_LOG=/tmp/trapd.log \
 | --- | --- | --- |
 | TRAPD_SERVICES |	"redis:6379" |Comma-separated list of service:port pairs. See [services.go](./services.go) for the list of supported services. |
 | TRAPD_LOG	| /tmp/trapd.log | JSON log file. |
+| TRAPD_TLS_CERT | unset | Certificate chain PEM path; required with `ldaps`. |
+| TRAPD_TLS_KEY | unset | Private key PEM path; required with `ldaps`. |
 | TRAPD_HOSTNAME | localhost | Hostname to use in banners. |
 | TRAPD_MAX_CONN | 200	| Maximum number of simultaneous connections. |
 | TRAPD_IDLE | 30 | Maximum idle time in seconds. |
@@ -145,10 +178,23 @@ docker compose --profile trapd up -d --build
 # docker compose --profile trapd --profile trapd-extra up -d --build
 
 # 3. Block egress on the trap subnet (after `up`, so the network exists).
-# 3a. Drop everything from the subnet except intra-subnet traffic.
-sudo iptables -I DOCKER-USER -s 172.31.60.0/24 -j DROP
-sudo iptables -I DOCKER-USER -s 172.31.60.0/24 -d 172.31.60.0/24 -j ACCEPT
+# 3.a Allow established and related connections
+sudo iptables -I DOCKER-USER 1 \
+    -s 172.31.60.0/24 \
+    -m conntrack --ctstate ESTABLISHED,RELATED \
+    -j ACCEPT
 
+# 3.b Allow traffic within the trap subnet
+sudo iptables -I DOCKER-USER 2 \
+    -s 172.31.60.0/24 \
+    -d 172.31.60.0/24 \
+    -j ACCEPT
+
+# 3.c Drop all other traffic originating from the trap subnet
+sudo iptables -I DOCKER-USER 3 \
+    -s 172.31.60.0/24 \
+    -j DROP
+    
 # 4. Persist the rules across reboots.
 sudo apt install -y iptables-persistent
 sudo netfilter-persistent save
@@ -163,6 +209,17 @@ sudo iptables -L DOCKER-USER -n --line-numbers
 docker run --rm --network trapd_trap alpine \
   sh -c 'wget -T3 -O- http://1.1.1.1 >/dev/null 2>&1; echo exit=$?'
 # Expected: exit=1 or exit=4 (timeout/unreachable). exit=0 means egress is open.
+```
+
+## Check Docker Networks
+
+```bash
+docker network ls
+
+for net in $(docker network ls -q); do
+    docker network inspect "$net" \
+        --format '{{.Name}}: {{range .IPAM.Config}}{{.Subnet}} {{end}}'
+done
 ```
 
 ## Why the iptables rules
@@ -295,8 +352,10 @@ services:
     build: .
     restart: unless-stopped
     environment:
-      TRAPD_SERVICES: "postgres:5432,mysql:3306,vnc:5900,rdp:3389,memcached:11211,raw:8080,raw:9200,raw:27017"
+      TRAPD_SERVICES: "postgres:5432,mysql:3306,vnc:5900,rdp:3389,memcached:11211,ldap:389,ldaps:636,snmp:161,smb:445,rsync:873,mssql:1433"
       TRAPD_LOG: /var/log/trapd/trapd-extra.log
+      TRAPD_TLS_CERT: /run/trapd/certs/fullchain.pem
+      TRAPD_TLS_KEY: /run/trapd/certs/privkey.pem
       TRAPD_HOSTNAME: ${TRAPD_HOSTNAME:-mail.example.com}
       TRAPD_MAX_CONN: ${TRAPD_MAX_CONN:-200}
       TRAPD_IDLE: ${TRAPD_IDLE:-30}
@@ -309,11 +368,15 @@ services:
       - "${TRAPD_VNC_PORT:-5900}:5900"
       - "${TRAPD_RDP_PORT:-3389}:3389"
       - "${TRAPD_MEMCACHED_PORT:-11211}:11211"
-      - "${TRAPD_RAW_HTTP_PORT:-8080}:8080"
-      - "${TRAPD_RAW_ES_PORT:-9200}:9200"
-      - "${TRAPD_RAW_MONGO_PORT:-27017}:27017"
+      - "${TRAPD_LDAP_PORT:-389}:389"
+      - "${TRAPD_LDAPS_PORT:-636}:636"
+      - "${TRAPD_SNMP_PORT:-161}:161/udp"
+      - "${TRAPD_SMB_PORT:-445}:445"
+      - "${TRAPD_RSYNC_PORT:-873}:873"
+      - "${TRAPD_MSSQL_PORT:-1433}:1433"
     volumes:
       - ./trapd-logs:/var/log/trapd
+      - ./certs:/run/trapd/certs:ro
     networks:
       - trap
     deploy:
@@ -339,6 +402,12 @@ networks:
       config:
         - subnet: 172.31.60.0/24
 ```
+## Docker Image
+The Docker image for trapd is available on Docker Hub at mp0185/trapd.
+```bash
+docker pull mp0185/trapd
+```
+
 ## CrowdSec integration
 
  ### 1. Make the log readable by CrowdSec
@@ -464,6 +533,87 @@ labels:
   type: scan
   remediation: true
 ```
+
+LDAP (trapd-ldap.yaml)
+LDAP Bind failures are credential attempts. The existing local/trapd-login scenario already fires on any login event, but LDAP deserves its own scenario because the bind DN is often a full distinguished name (e.g. cn=admin,dc=example,dc=com), and you may want a different threshold:
+
+```yaml
+type: leaky
+name: local/trapd-ldap-login
+description: "trapd: LDAP bind attempt from one source"
+filter: "evt.Meta.log_type == 'trapd_login' && evt.Meta.service in ['ldap', 'ldaps']"
+groupby: "evt.Meta.source_ip"
+capacity: 3
+leakspeed: "10s"
+blackhole: 10m
+labels:
+  service: ldap
+  type: bruteforce
+  remediation: true
+```
+Three LDAP binds from the same IP in 10 seconds → ban 10 minutes. This is the same threshold as the generic trapd-login scenario, but scoped to LDAP so you can tune it independently.
+
+SMB (trapd-smb.yaml)
+The SMB handler captures user, domain, workstation, and hashcat. A single SMB login attempt is suspicious — no legitimate client should authenticate to a trap. Use type: trigger for immediate banning:
+
+```yaml
+type: trigger
+name: local/trapd-smb-login
+description: "trapd: SMB authentication attempt from one source"
+filter: "evt.Meta.log_type == 'trapd_login' && evt.Meta.service == 'smb'"
+groupby: "evt.Meta.source_ip"
+blackhole: 1h
+labels:
+  service: smb
+  type: bruteforce
+  remediation: true
+```
+A single SMB login event → ban 1 hour. The hashcat field is preserved in evt.Parsed.smb_hashcat for later analysis (not used in the filter). This mirrors the CrowdSec Hub's crowdsecurity/smb-bf scenario, which uses leakspeed: 10s, capacity: 5, blackhole: 5m for real Samba logs . For a trap, trigger with a longer blackhole is more appropriate because every SMB auth attempt is a probe.
+
+SNMP (trapd-snmp.yaml)
+
+SNMP events are not login attempts; unsolicited SNMP traffic and OID enumeration are reconnaissance. A single SNMP packet from an unknown source is worth banning:
+```yaml
+type: trigger
+name: local/trapd-snmp-probe
+description: "trapd: SNMP probe from one source"
+filter: "evt.Meta.log_type == 'trapd_snmp'"
+groupby: "evt.Meta.source_ip"
+blackhole: 10m
+labels:
+  service: snmp
+  type: scan
+  remediation: true
+```
+Any SNMP packet → ban 10 minutes. This is aggressive but appropriate for a trap: no legitimate SNMP manager should be sending requests to a honeypot. trapd intentionally does not log SNMP community strings because SNMPv1/v2c communities are shared secrets.
+
+Legacy-only: SNMP default-community scenario (trapd-snmp-default-community.yaml)
+
+This only matches older log records that already contained a `community` field. Current trapd events omit the secret, so this scenario will not match new traffic.
+
+```yaml
+type: trigger
+name: local/trapd-snmp-default-community
+description: "trapd: SNMP probe with default community string"
+filter: >
+  evt.Meta.log_type == 'trapd_snmp' &&
+  evt.Meta.trapd_community in ['public', 'private']
+groupby: "evt.Meta.source_ip"
+blackhole: 1h
+labels:
+  service: snmp
+  type: scan
+  remediation: true
+```
+For matching legacy records, this bans for 1 hour instead of 10 minutes when the scanner used a default community string. The parser retains that field only for compatibility with existing logs.
+
+The existing local/trapd-login scenario (capacity: 3, leakspeed: 10s, blackhole: 1m) will also fire on LDAP and SMB login events, because the base parser sets Meta.log_type = trapd_login for every login event regardless of service. The service-specific scenarios above are additive — they don't replace the generic one. If you want the generic scenario to stop firing on LDAP/SMB, add a filter exclusion:
+
+```yaml
+filter: "evt.Meta.log_type == 'trapd_login' && evt.Meta.service != 'ldap' && evt.Meta.service != 'smb'"
+```
+Whether to do this depends on whether you want the generic 3-in-10s rule to apply to LDAP/SMB, or whether the service-specific rules (trigger for SMB, 3-in-10s for LDAP) are sufficient. The service-specific rules are stricter for SMB (1 event vs 3) and the same for LDAP (3 events). Keeping both means SMB gets banned on the first event by local/trapd-smb-login and also potentially by local/trapd-login after 3 events — which is redundant but harmless (the first ban fires).
+
 ### 5. Install and reload
 ```bash
 sudo cscli parsers install local/trapd-logs
@@ -499,6 +649,20 @@ for i in 1 2 3; do
     --type trapd
 done
 
+# LDAP
+cscli explain --log \
+  '{"event":"login","service":"ldap","src_ip":"1.2.3.4","user":"cn=admin,dc=example,dc=com","password":"hunter2","ts":"2026-12-25T15:00:00Z"}' \
+  --type trapd
+
+# SMB
+cscli explain --log \
+  '{"event":"login","service":"smb","src_ip":"1.2.3.4","user":"WORKGROUP\\alice","domain":"WORKGROUP","workstation":"DESKTOP-ABC","hash":"aabbcc","detail":"ntlmv2","hashcat":"alice::WORKGROUP:...","ts":"2026-12-25T15:00:00Z"}' \
+  --type trapd
+
+# SNMP
+cscli explain --log \
+  '{"event":"snmp","service":"snmp","src_ip":"1.2.3.4","version":"2c","oids":["1.3.6.1.2.1.1.1.0"],"ts":"2026-12-25T15:00:00Z"}' \
+  --type trapd
 
 cscli decisions list
 ```
@@ -512,12 +676,19 @@ for your test subnet.
 
 - Pure-stdlib Python test scripts under tests/:
 - tests/test_all.py — trapd protocols (ftp, pop3, imap, redis, memcached, postgres, mysql, vnc, rdp)
+- tests/test_ldap.py and tests/test_ldaps.py — LDAP bind response; LDAPS requires the `trapd-extra` profile and TLS certificate files
 - tests/extra/test_all_extra.py — Cowrie/Mailoney protocols (ssh, telnet, smtp)
 
 ### Run against a host:
 ```bash
 python3 tests/test_all.py 192.168.0.184
+python3 tests/test_ldap.py 192.168.0.184
+python3 tests/test_ldaps.py 192.168.0.184
 python3 tests/extra/test_all_extra.py 192.168.0.184
+
+# test_raw.py defaults to 8080. To test 9200 or 27017, pass -p:
+python3 tests/test_raw.py 192.168.30.184 -p 9200
+python3 tests/test_raw.py 192.168.30.184 -p 27017
 ```
 Host resolution order: --host / -H, TRAPD_HOST env var, first
 positional argument, 127.0.0.1. Port resolution: --port / -p,
@@ -531,7 +702,6 @@ logged the attempt, run tail and jq against the log file after a test:
 tail -5 /opt/docker/containers/trapd/trapd-logs/trapd.log | jq .
 tail -5 /opt/docker/containers/trapd/trapd-logs/trapd-extra.log | jq .
 ```
-
 
 ## Security notes
 - No execution, no storage. The binary only reads bytes from sockets and
@@ -560,3 +730,11 @@ experiments become permanent liabilities.
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+One file, `internal/proto/smb.go`, is a derivative work of the Honeypot64 SMB
+trap in [ipv64net/node64](https://github.com/ipv64net/node64), which is
+licensed under the **Apache License 2.0**. That file carries its own Apache-2.0
+header and is distributed under the Apache-2.0 terms. The Apache-2.0 license
+text is in [LICENSE-APACHE](LICENSE-APACHE).
+
+Everything else in this repository is MIT.

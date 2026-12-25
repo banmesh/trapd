@@ -23,6 +23,8 @@ python3 tests/extra/test_smtp.py 192.168.0.184
 Run one test:
 ```python
 python3 tests/test_ftp.py 192.168.0.184
+python3 tests/test_ldap.py 192.168.0.184
+python3 tests/test_ldaps.py 192.168.0.184  # trapd-extra must be running with TLS cert/key
 ```
 
 Use env vars for the host and per-service ports (matches the compose .env):
@@ -80,6 +82,13 @@ exits 1 if any service failed.
 | mysql	| server greeting (protocol 0x0a, version string), then 0xff error with code 1045 and "Access denied" |
 | vnc	| banner RFB 003.008\n, security type 02, 16-byte challenge, SecurityResult status 1, reason "Authentication failure" |
 | rdp	| 19-byte reply matching 030000130ed000001234000300080005000000 |
+| raw	| banner "HTTP/1.1 200 OK" |
+| ldap	| BindRequest returns InvalidCredentials (49) |
+| ldaps	| TLS handshake succeeds; BindRequest returns InvalidCredentials (49) |
+| snmp	| UDP trap receiver; GetRequest test packets are ignored and receive no response |
+| smb	| banner "Server service" <br/>|
+| rsync	| Username, module, and an MD5 challenge response (hashcat -m 10)|
+| mssql	| Plaintext username and password, database, client hostname, app name|
 
 ### Verifying the log side
 
@@ -89,7 +98,23 @@ the attempt, after running a test:
 ```bash
 tail -5 /opt/docker/containers/trapd/trapd-logs/trapd.log | jq .
 tail -5 /opt/docker/containers/trapd/trapd-logs/trapd-extra.log | jq .
+
+# LDAP
+tail -2 /tmp/trapd.log | jq 'select(.event=="login")'
+# Expected: {"event":"login","user":"cn=admin,dc=example,dc=com","password":"hunter2","service":"ldap",...}
+
+# SNMP
+tail -2 /tmp/trapd.log | jq 'select(.event=="snmp")'
+# Expected: {"event":"snmp","service":"snmp","src_ip":"...","version":"2c","oids":[...],...}
+
+# SMB
+tail -2 /tmp/trapd.log | jq 'select(.service=="smb")'
+# Expected: the negotiate/login events with user/domain/workstation/hash
 ```
+Note on the SNMP test
+
+The test_snmp.py sends a GetRequest (not a Trap). The gosnmp.TrapListener in trapd's SNMP handler listens for Trap/Inform PDUs, not GetRequest. A GetRequest will be ignored by TrapListener. SNMP communities are not included in events because they are shared secrets.
+
 ### Expected login events:
 - ftp: user: "alice", password: "hunter2"
 - pop3: user: "bob", password: "secret"

@@ -16,7 +16,6 @@ TESTS = [
     ("ssh",    "test_ssh"),
     ("telnet", "test_telnet"),
     ("smtp",   "test_smtp"),
-    ("raw",    "test_raw"),
 ]
 
 

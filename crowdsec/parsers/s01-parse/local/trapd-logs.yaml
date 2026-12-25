@@ -1,41 +1,54 @@
 name: local/trapd-logs
 description: "Parse trapd honeypot JSON logs"
-filter: "evt.Line.Labels.type == 'trapd'"
+filter: "evt.Line.Labels.type == 'trapd' && JsonExtract(evt.Line.Raw, 'event') != ''"
 onsuccess: next_stage
 
-nodes:
-  - filter: "JsonExtract(evt.Line.Raw, 'event') != nil"
-    statics:
-      - target: evt.StrTime
-        expression: "JsonExtract(evt.Line.Raw, 'ts')"
-      - meta: source_ip
-        expression: "JsonExtract(evt.Line.Raw, 'src_ip')"
-      - meta: service
-        expression: "JsonExtract(evt.Line.Raw, 'service')"
-      - meta: trapd_port
-        expression: "JsonExtract(evt.Line.Raw, 'port')"
-      - meta: log_type
-        expression: "sprintf('trapd_%s', JsonExtract(evt.Line.Raw, 'event'))"
-
-  - filter: "JsonExtract(evt.Line.Raw, 'event') == 'login'"
-    statics:
-      - meta: target_user
-        expression: "JsonExtract(evt.Line.Raw, 'user')"
-      - meta: trapd_password
-        expression: "JsonExtract(evt.Line.Raw, 'password')"
-      - meta: trapd_database
-        expression: "JsonExtract(evt.Line.Raw, 'database')"
-      - meta: trapd_hash
-        expression: "JsonExtract(evt.Line.Raw, 'hash')"
-
-  - filter: "JsonExtract(evt.Line.Raw, 'event') == 'command'"
-    statics:
-      - meta: trapd_command
-        expression: "JsonExtract(evt.Line.Raw, 'command')"
-
-  - filter: "JsonExtract(evt.Line.Raw, 'event') == 'raw'"
-    statics:
-      - meta: trapd_raw_bytes
-        expression: "JsonExtract(evt.Line.Raw, 'bytes')"
-      - meta: trapd_raw_printable
-        expression: "JsonExtract(evt.Line.Raw, 'printable')"
+# Flat list on purpose: with sibling "nodes", CrowdSec stops at the first match,
+# so later field blocks never run. A missing JSON key just yields an empty value.
+statics:
+  - target: evt.StrTime
+    expression: "JsonExtract(evt.Line.Raw, 'ts')"
+  - meta: log_type
+    expression: "'trapd_' + JsonExtract(evt.Line.Raw, 'event')"
+  - meta: source_ip
+    expression: "JsonExtract(evt.Line.Raw, 'src_ip')"
+  - meta: service
+    expression: "JsonExtract(evt.Line.Raw, 'service')"
+  - meta: trapd_port
+    expression: "JsonExtract(evt.Line.Raw, 'port')"
+  - meta: target_user
+    expression: "JsonExtract(evt.Line.Raw, 'user')"
+  - meta: trapd_user
+    expression: "JsonExtract(evt.Line.Raw, 'user')"
+  - meta: trapd_password
+    expression: "JsonExtract(evt.Line.Raw, 'password')"
+  - meta: trapd_database
+    expression: "JsonExtract(evt.Line.Raw, 'database')"
+  - meta: trapd_hash
+    expression: "JsonExtract(evt.Line.Raw, 'hash')"
+  - meta: trapd_command
+    expression: "JsonExtract(evt.Line.Raw, 'command')"
+  - meta: trapd_raw_bytes
+    expression: "JsonExtract(evt.Line.Raw, 'bytes')"
+  - meta: trapd_raw_printable
+    expression: "JsonExtract(evt.Line.Raw, 'printable')"
+  - meta: trapd_domain
+    expression: "JsonExtract(evt.Line.Raw, 'domain')"
+  - meta: trapd_workstation
+    expression: "JsonExtract(evt.Line.Raw, 'workstation')"
+  - meta: trapd_ntlm
+    expression: "JsonExtract(evt.Line.Raw, 'detail')"
+  - meta: trapd_community
+    expression: "JsonExtract(evt.Line.Raw, 'community')"
+  - meta: trapd_snmp_version
+    expression: "JsonExtract(evt.Line.Raw, 'version')"
+  - meta: trapd_client
+    expression: "JsonExtract(evt.Line.Raw, 'client')"
+  - meta: trapd_app
+    expression: "JsonExtract(evt.Line.Raw, 'app')"
+  - meta: trapd_module
+    expression: "JsonExtract(evt.Line.Raw, 'module')"
+  - target: evt.Parsed.smb_hashcat
+    expression: "JsonExtract(evt.Line.Raw, 'service') == 'smb' ? JsonExtract(evt.Line.Raw, 'hashcat') : ''"
+  - target: evt.Parsed.rsync_hashcat
+    expression: "JsonExtract(evt.Line.Raw, 'service') == 'rsync' ? JsonExtract(evt.Line.Raw, 'hashcat') : ''"

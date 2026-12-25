@@ -31,11 +31,15 @@ DEFAULT_PORTS = {
     "vnc": 5900,
     "rdp": 3389,
     "memcached": 11211,
+    "raw": 8080,
+    "ldap": 389,
+    "ldaps": 636,
+    "snmp": 161,
+    "smb": 445,
     # extra honeypots (Cowrie, Mailoney) — not trapd
     "ssh": 22,
     "telnet": 23,
     "smtp": 25,
-    "raw": 8080,
 }
 
 

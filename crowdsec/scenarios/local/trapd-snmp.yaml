@@ -1,0 +1,10 @@
+type: trigger
+name: local/trapd-snmp-probe
+description: "trapd: SNMP probe from one source"
+filter: "evt.Meta.log_type == 'trapd_snmp'"
+groupby: "evt.Meta.source_ip"
+blackhole: 10m
+labels:
+  service: snmp
+  type: scan
+  remediation: true

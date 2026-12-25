@@ -1,7 +1,10 @@
 services:
   trapd:
     profiles: ["trapd"]
-    build: .
+    # image: mp0185/trapd
+    build:
+      context: .
+      dockerfile: Dockerfile
     restart: unless-stopped
     environment:
       TRAPD_SERVICES: "ftp:2121,pop3:1110,imap:1143,redis:6379"
@@ -32,11 +35,16 @@ services:
 
   trapd-extra:
     profiles: ["trapd-extra"]
-    build: .
+    # image: mp0185/trapd
+    build:
+      context: .
+      dockerfile: Dockerfile
     restart: unless-stopped
     environment:
-      TRAPD_SERVICES: "postgres:5432,mysql:3306,vnc:5900,rdp:3389,memcached:11211"
+      TRAPD_SERVICES: "postgres:5432,mysql:3306,vnc:5900,rdp:3389,memcached:11211,ldap:389,ldaps:636,snmp:161,smb:445,rsync:873,mssql:1433"
       TRAPD_LOG: /var/log/trapd/trapd-extra.log
+      TRAPD_TLS_CERT: /run/trapd/certs/fullchain.pem
+      TRAPD_TLS_KEY: /run/trapd/certs/privkey.pem
       TRAPD_HOSTNAME: ${TRAPD_HOSTNAME:-mail.example.com}
       TRAPD_MAX_CONN: ${TRAPD_MAX_CONN:-200}
       TRAPD_IDLE: ${TRAPD_IDLE:-30}
@@ -47,8 +55,15 @@ services:
       - "${TRAPD_VNC_PORT:-5900}:5900"
       - "${TRAPD_RDP_PORT:-3389}:3389"
       - "${TRAPD_MEMCACHED_PORT:-11211}:11211"
+      - "${TRAPD_LDAP_PORT:-389}:389"
+      - "${TRAPD_LDAPS_PORT:-636}:636"
+      - "${TRAPD_SNMP_PORT:-161}:161/udp"
+      - "${TRAPD_SMB_PORT:-445}:445"
+      - "${TRAPD_RSYNC_PORT:-873}:873"
+      - "${TRAPD_MSSQL_PORT:-1433}:1433"
     volumes:
       - ./trapd-logs:/var/log/trapd
+      - ./certs:/run/trapd/certs:ro
     networks:
       - trap
     deploy:

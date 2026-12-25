@@ -6,15 +6,21 @@ import sys
 from trapd_common import resolve_host, resolve_port, DEFAULT_PORTS
 
 TESTS = [
-    ("ftp",       "test_ftp"),
-    ("pop3",      "test_pop3"),
-    ("imap",      "test_imap"),
-    ("redis",     "test_redis"),
+    ("ftp", "test_ftp"),
+    ("pop3", "test_pop3"),
+    ("imap", "test_imap"),
+    ("redis", "test_redis"),
     ("memcached", "test_memcached"),
-    ("postgres",  "test_postgres"),
-    ("mysql",     "test_mysql"),
-    ("vnc",       "test_vnc"),
-    ("rdp",       "test_rdp"),
+    ("postgres", "test_postgres"),
+    ("mysql", "test_mysql"),
+    ("vnc", "test_vnc"),
+    ("rdp", "test_rdp"),
+    ("raw", "test-raw"),
+    ("ldap", "test_ldap"),
+    ("smb", "test_smb"),
+    ("snmp", "test_snmp"),
+    ("rsync", "test_rsync"),
+    ("mssql", "test_mssql"),
 ]
 
 

@@ -15,4 +15,9 @@ var Registry = map[string]Handler{
 	"rdp":       RDP,
 	"memcached": Memcached,
 	"raw":       Raw,
+	"smb":       SMB,
+	"ldap":      LDAP,
+	"ldaps":     LDAP,
+	"rsync":     Rsync,
+	"mssql":     MSSQL,
 }

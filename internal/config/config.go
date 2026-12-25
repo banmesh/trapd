@@ -15,6 +15,8 @@ type Service struct {
 type Config struct {
 	Services    []Service
 	LogPath     string
+	TLSCert     string
+	TLSKey      string
 	LogMaxBytes int64 // rotate when the active file exceeds this
 	LogMaxFiles int   // keep N rotated files (trapd.log.1 .. .N)
 	MaxConn     int
@@ -27,12 +29,15 @@ type Config struct {
 var ValidNames = map[string]bool{
 	"ftp": true, "pop3": true, "imap": true, "redis": true,
 	"postgres": true, "mysql": true, "vnc": true, "rdp": true, "memcached": true,
-	"raw": true,
+	"raw": true, "smb": true, "ldap": true, "ldaps": true,
+	"rsync": true, "mssql": true, "snmp": true,
 }
 
 func Load() (*Config, error) {
 	c := &Config{
 		LogPath:  env("TRAPD_LOG", "/var/log/trapd/trapd.log"),
+		TLSCert:  env("TRAPD_TLS_CERT", ""),
+		TLSKey:   env("TRAPD_TLS_KEY", ""),
 		Hostname: env("TRAPD_HOSTNAME", "mail.example.com"),
 	}
 	var err error
