@@ -105,6 +105,12 @@ dedicated host with nothing else listening is the best setup.
 | raw |	8080	| 8080	| HTTP requests (alt-HTTP)|
 | raw |	9200	| 9200	| Elasticsearch JSON ({"query":...} or a path like / _cat/indices)|
 | raw |	27017	| 27017	| MongoDB wire protocol (OP_MSG / OP_QUERY)|
+| smb | 445| 445 |  SMB1/2/3 |
+| ldap |  389 | 389 |  LDAP |
+| ldaps |  636 | 636 |  LDAP over TLS |
+| rsync | 873 | 873 |  rsync |
+| mssql | 1433 | 1433 |  MSSQL |
+| snmp | 161 | 161 |  SNMP |
 
 ### LDAP and LDAPS
 
@@ -439,53 +445,11 @@ tells you which protocol it was. If you only run one profile, remove the other
 filename (CrowdSec warns about missing files on every poll).
 
 ### 3. Parser
-~/.crowdsec/parsers/s01-parse/local/trapd-logs.yaml:
-```yaml
-name: local/trapd-logs
-description: "Parse trapd honeypot JSON logs"
-filter: "evt.Line.Labels.type == 'trapd'"
-onsuccess: next_stage
-
-nodes:
-  - filter: "JsonExtract(evt.Line.Raw, 'event') != nil"
-    statics:
-      - target: evt.StrTime
-        expression: "JsonExtract(evt.Line.Raw, 'ts')"
-      - meta: source_ip
-        expression: "JsonExtract(evt.Line.Raw, 'src_ip')"
-      - meta: service
-        expression: "JsonExtract(evt.Line.Raw, 'service')"
-      - meta: trapd_port
-        expression: "JsonExtract(evt.Line.Raw, 'port')"
-      - meta: log_type
-        expression: "sprintf('trapd_%s', JsonExtract(evt.Line.Raw, 'event'))"
-
-  - filter: "JsonExtract(evt.Line.Raw, 'event') == 'login'"
-    statics:
-      - meta: target_user
-        expression: "JsonExtract(evt.Line.Raw, 'user')"
-      - meta: trapd_password
-        expression: "JsonExtract(evt.Line.Raw, 'password')"
-      - meta: trapd_database
-        expression: "JsonExtract(evt.Line.Raw, 'database')"
-      - meta: trapd_hash
-        expression: "JsonExtract(evt.Line.Raw, 'hash')"
-
-  - filter: "JsonExtract(evt.Line.Raw, 'event') == 'command'"
-    statics:
-      - meta: trapd_command
-        expression: "JsonExtract(evt.Line.Raw, 'command')"
-
-  - filter: "JsonExtract(evt.Line.Raw, 'event') == 'raw'"
-    statics:
-      - meta: trapd_raw_bytes
-        expression: "JsonExtract(evt.Line.Raw, 'bytes')"
-      - meta: trapd_raw_printable
-        expression: "JsonExtract(evt.Line.Raw, 'printable')"
-```
-Every field in a trapd event is a JSON string or number (the Go log.Field and
-proto.clip functions latin-1-decode bytes, so user/password/command are
-always strings). No b64 objects to unwrap.
+The maintained parser is `crowdsec/parsers/s01-parse/local/trapd-logs.yaml` in
+this repository. It must be installed in the parser directory used by the
+CrowdSec service; having the file only in this repository does not load it.
+The commands below assume CrowdSec's default configuration directory,
+`/etc/crowdsec`.
 
 ### 4. Scenarios
 ~/.crowdsec/scenarios/local/trapd-login.yaml:
@@ -616,11 +580,16 @@ Whether to do this depends on whether you want the generic 3-in-10s rule to appl
 
 ### 5. Install and reload
 ```bash
-sudo cscli parsers install local/trapd-logs
+sudo mkdir -p /etc/crowdsec/parsers/s01-parse/local
+sudo install -m 0644 crowdsec/parsers/s01-parse/local/trapd-logs.yaml \
+  /etc/crowdsec/parsers/s01-parse/local/trapd-logs.yaml
 sudo cscli scenarios install local/trapd-login
 sudo cscli scenarios install local/trapd-command
 sudo systemctl reload crowdsec
 ```
+If CrowdSec uses a non-default configuration directory, install the parser
+under that instance's `parsers/s01-parse/local/` directory instead. Confirm it
+is loaded with `cscli parsers list | grep local/trapd-logs` before testing.
 ### 6. Test
 ```bash
 # Parser only — should show Meta.source_ip = 1.2.3.4
