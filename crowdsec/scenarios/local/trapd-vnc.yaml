@@ -1,0 +1,11 @@
+# VNC connection
+type: trigger
+name: local/trapd-vnc-connect
+description: "trapd: VNC connection"
+filter: "evt.Meta.log_type == 'trapd_connect' && evt.Meta.service == 'vnc' && evt.Meta.trapd_port == '5900'"
+groupby: evt.Meta.source_ip
+blackhole: 1h
+labels:
+  service: vnc
+  type: bruteforce
+  remediation: true

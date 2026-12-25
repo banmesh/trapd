@@ -1,0 +1,22 @@
+# trapd-db-probe
+type: trigger
+name: local/trapd-postgres-probe
+description: "trapd: PostgreSQL connection or startup probe"
+filter: "evt.Meta.service == 'postgres' && evt.Meta.log_type in ['trapd_connect', 'trapd_command', 'trapd_login']"
+groupby: evt.Meta.source_ip
+blackhole: 1h
+labels:
+  service: postgres
+  type: scan
+  remediation: true
+---
+type: trigger
+name: local/trapd-mysql-probe
+description: "trapd: MySQL connection or probe"
+filter: "evt.Meta.service == 'mysql' && evt.Meta.log_type in ['trapd_connect', 'trapd_command', 'trapd_login']"
+groupby: evt.Meta.source_ip
+blackhole: 1h
+labels:
+  service: mysql
+  type: scan
+  remediation: true
