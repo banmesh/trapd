@@ -1,0 +1,7 @@
+# /etc/crowdsec/acquis.d/cowrie.yaml   (optional: only with the "cowrie" compose profile)
+# Cowrie's JSON log, written to ./cowrie-logs on the host. Mount it read-only into CrowdSec:
+#   - /opt/docker/containers/honeypot-stack/cowrie-logs:/var/log/cowrie:ro
+filenames:
+  - /var/log/cowrie/cowrie.json
+labels:
+  type: cowrie

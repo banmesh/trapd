@@ -6,14 +6,103 @@ a scanner's strings can never forge another field. Nothing is executed or
 stored besides the log.
 
 Protocols: ftp, pop3, imap, redis (default) and, opt-in, postgres, mysql, vnc,
-rdp, memcached.
+rdp, memcached. Optional third-party honeypots (Cowrie, Mailoney) are also
+available via compose profiles — see "Optional honeypots" below.
 
-## Build
+## Quick start with Docker Compose
 
+The compose file lives in `docker-compose.extra.yaml`. It defines four
+profiles; none start with a plain `docker compose up -d`:
+
+| Profile | Services | Protocols | Default host ports |
+|---|---|---|---|
+| `trapd` | trapd | ftp, pop3, imap, redis | 21, 110, 143, 6379 |
+| `trapd-extra` | trapd-extra | postgres, mysql, vnc, rdp, memcached | 5432, 3306, 5900, 3389, 11211 |
+| `cowrie` | cowrie | SSH, Telnet | 2222, 2223 |
+| `mailoney` | mailoney | SMTP | 2525 |
+
+Start with just the standard four protocols:
+
+```bash
+docker compose -f docker-compose.extra.yaml --profile trapd up -d --build
+```
+Or all of trapd's protocols:
+```bash
+docker compose -f docker-compose.extra.yaml \
+  --profile trapd --profile trapd-extra up -d --build
+```
+Or everything, including Cowrie and Mailoney:
+```bash
+docker compose -f docker-compose.extra.yaml \
+  --profile trapd --profile trapd-extra --profile cowrie --profile mailoney up -d --build
+```
+The --profile "*" wildcard also works:
+```bash
+docker compose -f docker-compose.extra.yaml --profile "*" up -d.
+```
+## Host ports and .env
+Host ports are configured in .env (same directory as the compose file).
+All values below are defaults; put only the ones you want to change in .env.
+
+```dotenv
+# trapd host ports (map low host ports to the container's high ports)
+TRAPD_FTP_PORT=21
+TRAPD_POP3_PORT=110
+TRAPD_IMAP_PORT=143
+TRAPD_REDIS_PORT=6379
+TRAPD_PG_PORT=5432
+TRAPD_MYSQL_PORT=3306
+TRAPD_VNC_PORT=5900
+TRAPD_RDP_PORT=3389
+TRAPD_MEMCACHED_PORT=11211
+# raw ports ( best fit in extra)
+TRAPD_RAW_HTTP_PORT=8080
+TRAPD_RAW_ES_PORT=9200
+TRAPD_RAW_MONGO_PORT=27017
+
+# tuning
+TRAPD_HOSTNAME=mail.example.com
+TRAPD_MAX_CONN=200
+TRAPD_IDLE=30
+TRAPD_MAX_CMDS=20
+
+# log rotation (in-binary)
+TRAPD_LOG_MAX_BYTES=10485760
+TRAPD_LOG_MAX_FILES=5
+
+# Cowrie / Mailoney (only if you use those profiles)
+COWRIE_SSH_PORT=2222
+COWRIE_TELNET_PORT=2223
+COWRIE_TELNET_ENABLED=no
+COWRIE_HOSTNAME=svr04
+MAILONEY_PORT=2525
+MAILONEY_SERVER_NAME=mail.example.com
+```
+If the host already runs a real service on a low port (e.g. a real Postgres on
+5432), either move the host port (e.g. TRAPD_PG_PORT=15432) or stop the real
+service. The trap is only useful on the ports scanners actually hit, so a
+dedicated host with nothing else listening is the best setup.
+
+## Protocols
+| Service |	Container port	| Default host port	| Notes |
+| :--- | :---------------:| :----------------:| :---|
+| ftp |	2121	| 21	| banner, USER/PASS, QUIT, SYST, FEAT |
+| pop3 |	1110	| 110	| banner, USER/PASS, APOP, CAPA, QUIT |
+| imap |	1143	| 143	| banner, LOGIN, AUTHENTICATE PLAIN, CAPABILITY, LOGOUT |
+| redis |	6379	| 6379	| RESP arrays and inline; AUTH, QUIT, PING |
+| postgres |	5432	| 5432	| StartupMessage; asks for cleartext password |
+| mysql |	3306	| 3306	| server greeting, login packet, 1045 error |
+| vnc |	5900	| 5900	| RFB 003.008, VNC auth challenge, logs the 16-byte response |
+| rdp |	3389	| 3389	| TPKT/X.224 connection request, mstshash cookie |
+| memcached |	11211	| 11211	| version, get, quit |
+| raw |	8080	| 8080	| HTTP requests (alt-HTTP)|
+| raw |	9200	| 9200	| Elasticsearch JSON ({"query":...} or a path like / _cat/indices)|
+| raw |	27017	| 27017	| MongoDB wire protocol (OP_MSG / OP_QUERY)|
+
+## Build and run without Docker
 ```bash
 go build -trimpath -ldflags="-s -w" -o trapd ./cmd/trapd
 ```
-## Run without Docker
 ```bash
 TRAPD_SERVICES="ftp:2121,pop3:1110,imap:1143,redis:6379" \
 TRAPD_LOG=/tmp/trapd.log \
@@ -34,131 +123,11 @@ TRAPD_LOG=/tmp/trapd.log \
 | TRAPD_LOG_MAX_BYTES |10485760	 | rotate when the active file exceeds this; 0 disables rotation |
 | TRAPD_LOG_MAX_FILES | 5 | keep trapd.log.1 .. .N; total disk = MAX_BYTES × (N+1)|
 
+## Log rotation
 Rotation is in-binary: no external logrotate, no SIGHUP. Backups are
 renamed trapd.log.1 … trapd.log.N; the oldest is removed. If MAX_FILES=0
 the active file is truncated in place — do not use MAX_FILES=0 if CrowdSec
 is reading the log, because it can miss lines during truncation.
-
-## Installation
-
-```bash
-sudo cscli parsers install local/trapd-logs    # or place the file manually
-sudo cscli scenarios install local/trapd-login
-sudo cscli scenarios install local/trapd-command
-sudo systemctl reload crowdsec
-```
-
-```bash
-cscli explain --log '{"ts":"2026-12-23T10:00:00Z","event":"login","service":"ftp","src_ip":"1.2.3.4","user":"alice","password":"x"}' --type trapd
-```
-
-# Docker Composer
-```yaml
-services:
-  trapd:
-    profiles: ["trapd"]
-    build: .
-    restart: unless-stopped
-    environment:
-      TRAPD_SERVICES: "ftp:2121,pop3:1110,imap:1143,redis:6379"
-      TRAPD_LOG: /var/log/trapd/trapd.log
-      TRAPD_HOSTNAME: ${TRAPD_HOSTNAME:-mail.example.com}
-      TRAPD_MAX_CONN: ${TRAPD_MAX_CONN:-200}
-      TRAPD_IDLE: ${TRAPD_IDLE:-30}
-      TRAPD_MAX_CMDS: ${TRAPD_MAX_CMDS:-20}
-      TRAPD_LOG_MAX_BYTES: ${TRAPD_LOG_MAX_BYTES:-10485760}
-      TRAPD_LOG_MAX_FILES: ${TRAPD_LOG_MAX_FILES:-5}
-    ports:
-      - "${TRAPD_FTP_PORT:-21}:2121"
-      - "${TRAPD_POP3_PORT:-110}:1110"
-      - "${TRAPD_IMAP_PORT:-143}:1143"
-      - "${TRAPD_REDIS_PORT:-6379}:6379"
-    volumes:
-      - ./trapd-logs:/var/log/trapd
-    networks:
-      - trap
-    deploy:
-      resources:
-        limits:
-          memory: 64M
-          cpus: "0.5"
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-  trapd-extra:
-    profiles: ["trapd-extra"]
-    build: .
-    restart: unless-stopped
-    environment:
-      TRAPD_SERVICES: "postgres:5432,mysql:3306,vnc:5900,rdp:3389,memcached:11211"
-      TRAPD_LOG: /var/log/trapd/trapd-extra.log
-      TRAPD_HOSTNAME: ${TRAPD_HOSTNAME:-mail.example.com}
-      TRAPD_MAX_CONN: ${TRAPD_MAX_CONN:-200}
-      TRAPD_IDLE: ${TRAPD_IDLE:-30}
-      TRAPD_MAX_CMDS: ${TRAPD_MAX_CMDS:-20}
-      TRAPD_LOG_MAX_BYTES: ${TRAPD_LOG_MAX_BYTES:-10485760}
-      TRAPD_LOG_MAX_FILES: ${TRAPD_LOG_MAX_FILES:-5}
-    ports:
-      - "${TRAPD_PG_PORT:-5432}:5432"
-      - "${TRAPD_MYSQL_PORT:-3306}:3306"
-      - "${TRAPD_VNC_PORT:-5900}:5900"
-      - "${TRAPD_RDP_PORT:-3389}:3389"
-      - "${TRAPD_MEMCACHED_PORT:-11211}:11211"
-    volumes:
-      - ./trapd-logs:/var/log/trapd
-    networks:
-      - trap
-    deploy:
-      resources:
-        limits:
-          memory: 64M
-          cpus: "0.5"
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-networks:
-  trap:
-    driver: bridge
-    # NOTE: enable_ip_masquerade=false only disables NAT for outbound traffic.
-    # It does NOT block outbound connect(). Use host iptables rules on the
-    # bridge subnet to actually prevent egress — see "Setup commands" below.
-    driver_opts:
-      com.docker.network.bridge.enable_ip_masquerade: "false"
-    ipam:
-      config:
-        - subnet: 172.31.60.0/24
-```
-## .env (optional)
-All values below are defaults; put only the ones you want to change in .env.
-
-```bash
-# host port mappings (map low host ports to the container's high ports)
-TRAPD_FTP_PORT=21
-TRAPD_POP3_PORT=110
-TRAPD_IMAP_PORT=143
-TRAPD_REDIS_PORT=6379
-TRAPD_PG_PORT=5432
-TRAPD_MYSQL_PORT=3306
-TRAPD_VNC_PORT=5900
-TRAPD_RDP_PORT=3389
-TRAPD_MEMCACHED_PORT=11211
-
-# tuning
-TRAPD_HOSTNAME=mail.example.com
-TRAPD_MAX_CONN=200
-TRAPD_IDLE=30
-TRAPD_MAX_CMDS=20
-
-# log rotation (in-binary)
-TRAPD_LOG_MAX_BYTES=10485760
-TRAPD_LOG_MAX_FILES=5
-```
 
 ## Setup commands
 ```bash
@@ -207,6 +176,169 @@ works.
 
 If you change the subnet in compose, update the iptables rules to match.
 
+## Optional honeypots (Cowrie, Mailoney)
+
+docker-compose.extra.yaml adds two additional honeypots that are not
+part of trapd:
+
+| Profile  | 	Image                     |  	Protocols  | 	Default host ports |
+|:---------|:--------------------------|:-----------:|:-------------------|
+| cowrie	   | cowrie/cowrie	             | SSH, Telnet	 | 2222, 2223         |
+| mailoney	 | ghcr.io/phin3has/mailoney |    	SMTP	     | 2525               |
+
+Both sit on the trap network (172.31.60.0/24), so the DOCKER-USER
+egress rules apply to them too — they cannot make outbound connections.
+Neither needs outbound: Cowrie's default config is local-only, and Mailoney
+is configured with MAILONEY_DB_URL= empty.
+
+## First-time setup
+Cowrie's log directory must be writable by Cowrie's uid (999 in the official
+image):
+```bash
+mkdir -p cowrie-logs
+sudo chown 999:999 cowrie-logs
+sudo chmod 0750 cowrie-logs
+
+# Verify the uid
+docker run --rm --entrypoint id cowrie/cowrie:2.5.0
+# uid=999(cowrie) gid=999(cowrie) ...
+```
+If the uid differs from 999, adjust the chown above.
+
+## Start
+```bash
+# Cowrie only (SSH on host 2222, Telnet disabled by default)
+docker compose -f docker-compose.extra.yaml --profile cowrie up -d
+
+# Enable Telnet too
+COWRIE_TELNET_ENABLED=yes docker compose -f docker-compose.extra.yaml \
+  --profile cowrie up -d
+
+# Mailoney only (SMTP on host 2525)
+docker compose -f docker-compose.extra.yaml --profile mailoney up -d
+
+# Everything
+docker compose -f docker-compose.extra.yaml \
+  --profile trapd --profile trapd-extra --profile cowrie --profile mailoney up -d --build
+```
+## Logs
+
+| Honeypot	                                                                        | Log location | 	Format |
+|:---------|:--------------|--------|
+| Cowrie|./cowrie-logs/cowrie.json	| JSON Lines (eventid, src_ip, username, password) |                  |
+| Mailoney| Docker json-file (docker compose logs mailoney)	| JSON Lines on stdout (MAILONEY_LOG_JSON=true) |
+
+Cowrie's cowrie.json uses its own schema (eventid: "cowrie.login.failed",
+username, password), not trapd's. It needs its own CrowdSec parser; the
+official Cowrie collection on the CrowdSec Hub covers it. Mailoney's log
+schema depends on the image version — check docker compose logs mailoney
+after the first test to see the field names.
+
+## Pin the images
+
+latest is a moving target and an unreviewed update silently changes
+behavior. Pin the tags or digests:
+
+```bash
+docker image inspect cowrie/cowrie:2.5.0 --format '{{index .RepoDigests 0}}'
+docker image inspect ghcr.io/phin3has/mailoney:latest --format '{{index .RepoDigests 0}}'
+```
+Then update image: in docker-compose.extra.yaml to the digest
+(image: cowrie/cowrie@sha256:...).
+
+For Mailoney, verify the publisher before trusting the image:
+```bash
+docker image inspect ghcr.io/phin3has/mailoney:latest --format '{{index .RepoDigests 0}}'
+```
+Look for org.opencontainers.image.source pointing to a real repository. The
+phin3has image is a community rebuild of the original t3chn0m4g3/mailoney;
+both exist and have different maintenance histories.
+
+## Docker Composer (trapd only)
+```yaml
+services:
+  trapd:
+    profiles: ["trapd"]
+    build: .
+    restart: unless-stopped
+    environment:
+      TRAPD_SERVICES: "ftp:2121,pop3:1110,imap:1143,redis:6379"
+      TRAPD_LOG: /var/log/trapd/trapd.log
+      TRAPD_HOSTNAME: ${TRAPD_HOSTNAME:-mail.example.com}
+      TRAPD_MAX_CONN: ${TRAPD_MAX_CONN:-200}
+      TRAPD_IDLE: ${TRAPD_IDLE:-30}
+      TRAPD_MAX_CMDS: ${TRAPD_MAX_CMDS:-20}
+      TRAPD_LOG_MAX_BYTES: ${TRAPD_LOG_MAX_BYTES:-10485760}
+      TRAPD_LOG_MAX_FILES: ${TRAPD_LOG_MAX_FILES:-5}
+    ports:
+      - "${TRAPD_FTP_PORT:-21}:2121"
+      - "${TRAPD_POP3_PORT:-110}:1110"
+      - "${TRAPD_IMAP_PORT:-143}:1143"
+      - "${TRAPD_REDIS_PORT:-6379}:6379"
+    volumes:
+      - ./trapd-logs:/var/log/trapd
+    networks:
+      - trap
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+          cpus: "0.5"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  trapd-extra:
+    profiles: ["trapd-extra"]
+    build: .
+    restart: unless-stopped
+    environment:
+      TRAPD_SERVICES: "postgres:5432,mysql:3306,vnc:5900,rdp:3389,memcached:11211,raw:8080,raw:9200,raw:27017"
+      TRAPD_LOG: /var/log/trapd/trapd-extra.log
+      TRAPD_HOSTNAME: ${TRAPD_HOSTNAME:-mail.example.com}
+      TRAPD_MAX_CONN: ${TRAPD_MAX_CONN:-200}
+      TRAPD_IDLE: ${TRAPD_IDLE:-30}
+      TRAPD_MAX_CMDS: ${TRAPD_MAX_CMDS:-20}
+      TRAPD_LOG_MAX_BYTES: ${TRAPD_LOG_MAX_BYTES:-10485760}
+      TRAPD_LOG_MAX_FILES: ${TRAPD_LOG_MAX_FILES:-5}
+    ports:
+      - "${TRAPD_PG_PORT:-5432}:5432"
+      - "${TRAPD_MYSQL_PORT:-3306}:3306"
+      - "${TRAPD_VNC_PORT:-5900}:5900"
+      - "${TRAPD_RDP_PORT:-3389}:3389"
+      - "${TRAPD_MEMCACHED_PORT:-11211}:11211"
+      - "${TRAPD_RAW_HTTP_PORT:-8080}:8080"
+      - "${TRAPD_RAW_ES_PORT:-9200}:9200"
+      - "${TRAPD_RAW_MONGO_PORT:-27017}:27017"
+    volumes:
+      - ./trapd-logs:/var/log/trapd
+    networks:
+      - trap
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+          cpus: "0.5"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  trap:
+    driver: bridge
+    # NOTE: enable_ip_masquerade=false only disables NAT for outbound traffic.
+    # It does NOT block outbound connect(). Use host iptables rules on the
+    # bridge subnet to actually prevent egress — see "Setup commands" below.
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+    ipam:
+      config:
+        - subnet: 172.31.60.0/24
+```
 ## CrowdSec integration
 
  ### 1. Make the log readable by CrowdSec
@@ -274,6 +406,13 @@ nodes:
     statics:
       - meta: trapd_command
         expression: "JsonExtract(evt.Line.Raw, 'command')"
+
+  - filter: "JsonExtract(evt.Line.Raw, 'event') == 'raw'"
+    statics:
+      - meta: trapd_raw_bytes
+        expression: "JsonExtract(evt.Line.Raw, 'bytes')"
+      - meta: trapd_raw_printable
+        expression: "JsonExtract(evt.Line.Raw, 'printable')"
 ```
 Every field in a trapd event is a JSON string or number (the Go log.Field and
 proto.clip functions latin-1-decode bytes, so user/password/command are
@@ -345,8 +484,54 @@ for i in 1 2 3; do
     "{\"ts\":\"2026-12-23T10:00:0${i}Z\",\"event\":\"login\",\"service\":\"ftp\",\"port\":2121,\"src_ip\":\"1.2.3.4\",\"src_port\":5432${i},\"user\":\"u${i}\",\"password\":\"p${i}\"}" \
     --type trapd
 done
+
+# RAW
+
+# Parser
+cscli explain --log \
+  '{"event":"raw","bytes":"474554202f20485454502f312e310d0a","port":8080,"printable":"GET / HTTP/1.1..","service":"raw","src_ip":"1.2.3.4","src_port":54321,"ts":"2026-12-23T10:00:00Z"}' \
+  --type trapd
+
+# Scenario: 3 raw events from the same IP
+for i in 1 2 3; do
+  cscli explain --log \
+    "{\"event\":\"raw\",\"bytes\":\"474554202f\",\"port\":8080,\"printable\":\"GET / \",\"service\":\"raw\",\"src_ip\":\"1.2.3.4\",\"src_port\":5432${i},\"ts\":\"2026-12-23T10:00:0${i}Z\"}" \
+    --type trapd
+done
+
+
 cscli decisions list
 ```
+Whitelist note: CrowdSec's default whitelist includes 192.168.0.0/16,
+10.0.0.0/8, 172.16.0.0/12, and 127.0.0.0/8. Testing from a LAN IP will
+parse, fire the scenario, and then be suppressed by the whitelist — you'll
+see the alert in cscli alerts list but no decision in cscli decisions list. Test from a non-RFC1918 IP, or temporarily remove the whitelist entry
+for your test subnet.
+
+## Tests
+
+- Pure-stdlib Python test scripts under tests/:
+- tests/test_all.py — trapd protocols (ftp, pop3, imap, redis, memcached, postgres, mysql, vnc, rdp)
+- tests/extra/test_all_extra.py — Cowrie/Mailoney protocols (ssh, telnet, smtp)
+
+### Run against a host:
+```bash
+python3 tests/test_all.py 192.168.0.184
+python3 tests/extra/test_all_extra.py 192.168.0.184
+```
+Host resolution order: --host / -H, TRAPD_HOST env var, first
+positional argument, 127.0.0.1. Port resolution: --port / -p,
+TRAPD_<SERVICE>_PORT env var (e.g. TRAPD_FTP_PORT), the service's default
+container port.
+
+The test scripts verify the wire protocol only. To confirm the trap also
+logged the attempt, run tail and jq against the log file after a test:
+
+```bash
+tail -5 /opt/docker/containers/trapd/trapd-logs/trapd.log | jq .
+tail -5 /opt/docker/containers/trapd/trapd-logs/trapd-extra.log | jq .
+```
+
 
 ## Security notes
 - No execution, no storage. The binary only reads bytes from sockets and
@@ -360,9 +545,18 @@ by attackers. Put it on an isolated segment or a dedicated VPS with no route
 to anything you care about.
 - No counter-hacking. Do not scan back, do not attempt to log in to the
 source IP. CrowdSec bans are enough.
-- Have a stop date. Write down when you'll tear it down; temporary
 experiments become permanent liabilities.
+- Cowrie and Mailoney are full implementations (Python/Go), not low-interaction traps.
+  They simulate more of the protocol, which means a larger attack surface. Keep them
+  on the `trap` network with egress blocked, and pin their image tags.
+- Cowrie's default config accepts any password and drops into a fake shell. That's
+  intentional (it captures the session), but it means an attacker gets a shell — make
+  sure it's the fake one, not a real one, and that no real files are accessible.
+- Mailoney has had bugs in AUTH PLAIN parsing that expose credentials in logs differently
+  than expected. Check the log output after the first test to confirm the fields look
+  right.
+- Have a stop date. Write down when you'll tear it down; temporary
 
-### License
+## License
 
 MIT — see [LICENSE](LICENSE).

@@ -1,0 +1,34 @@
+# /etc/crowdsec/parsers/s01-parse/cowrie-logs.yaml
+# Cowrie JSON log: one JSON object per line with eventid, src_ip, session, timestamp, sensor and
+# event-specific fields (username/password, input, url ...). Only events that carry a src_ip are used.
+# Attacker-controlled strings (username, password, input) stay inside JSON values and are only
+# read through top-level paths, so they cannot forge another event.
+# The password and command text are kept in "parsed" (not "meta") so they are not stored in alerts.
+name: local/cowrie-logs
+description: Parse Cowrie (SSH/Telnet honeypot) JSON logs
+filter: >
+  evt.Line.Labels.type == 'cowrie' &&
+  JsonExtract(evt.Line.Raw, 'src_ip') != nil &&
+  JsonExtract(evt.Line.Raw, 'src_ip') != ''
+onsuccess: next_stage
+
+nodes:
+  - statics:
+      - meta: log_type
+        value: cowrie
+      - meta: service
+        value: cowrie
+      - meta: source_ip
+        expression: "JsonExtract(evt.Line.Raw, 'src_ip')"
+      - meta: cowrie_eventid
+        expression: "JsonExtract(evt.Line.Raw, 'eventid')"
+      - target: evt.StrTime
+        expression: "JsonExtract(evt.Line.Raw, 'timestamp')"
+      - target: evt.Parsed.cowrie_session
+        expression: "JsonExtract(evt.Line.Raw, 'session')"
+      - target: evt.Parsed.cowrie_username
+        expression: "JsonExtract(evt.Line.Raw, 'username')"
+      - target: evt.Parsed.cowrie_password
+        expression: "JsonExtract(evt.Line.Raw, 'password')"
+      - target: evt.Parsed.cowrie_input
+        expression: "JsonExtract(evt.Line.Raw, 'input')"

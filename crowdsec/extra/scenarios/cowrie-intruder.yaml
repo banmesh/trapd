@@ -1,0 +1,14 @@
+# /etc/crowdsec/scenarios/cowrie-intruder.yaml
+# First sign of a post-login attacker: shell commands, file download/upload, port-forward attempts.
+type: trigger
+name: local/cowrie-intruder
+description: "Attacker ran commands or moved files in the Cowrie honeypot"
+filter: >
+  evt.Meta.log_type == 'cowrie' &&
+  evt.Meta.cowrie_eventid in ['cowrie.command.input', 'cowrie.session.file_download', 'cowrie.session.file_upload', 'cowrie.direct-tcpip.request']
+groupby: evt.Meta.source_ip
+blackhole: 5m
+labels:
+  service: ssh
+  type: scan
+  remediation: true

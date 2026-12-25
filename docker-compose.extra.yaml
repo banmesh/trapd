@@ -1,0 +1,177 @@
+services:
+  trapd:
+    profiles: ["trapd"]
+    build: .
+    restart: unless-stopped
+    environment:
+      TRAPD_SERVICES: "ftp:2121,pop3:1110,imap:1143,redis:6379"
+      TRAPD_LOG: /var/log/trapd/trapd.log
+      TRAPD_HOSTNAME: ${TRAPD_HOSTNAME:-mail.example.com}
+      TRAPD_MAX_CONN: ${TRAPD_MAX_CONN:-200}
+      TRAPD_IDLE: ${TRAPD_IDLE:-30}
+      TRAPD_MAX_CMDS: ${TRAPD_MAX_CMDS:-20}
+      TRAPD_LOG_MAX_BYTES: ${TRAPD_LOG_MAX_BYTES:-10485760}
+      TRAPD_LOG_MAX_FILES: ${TRAPD_LOG_MAX_FILES:-5}
+    ports:
+      - "${TRAPD_FTP_PORT:-21}:2121"
+      - "${TRAPD_POP3_PORT:-110}:1110"
+      - "${TRAPD_IMAP_PORT:-143}:1143"
+      - "${TRAPD_REDIS_PORT:-6379}:6379"
+    volumes:
+      - ./trapd-logs:/var/log/trapd
+    networks:
+      - trap
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+          cpus: "0.5"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  trapd-extra:
+    profiles: ["trapd-extra"]
+    build: .
+    restart: unless-stopped
+    environment:
+      TRAPD_SERVICES: "postgres:5432,mysql:3306,vnc:5900,rdp:3389,memcached:11211,raw:8080,raw:9200,raw:27017"
+      TRAPD_LOG: /var/log/trapd/trapd-extra.log
+      TRAPD_HOSTNAME: ${TRAPD_HOSTNAME:-mail.example.com}
+      TRAPD_MAX_CONN: ${TRAPD_MAX_CONN:-200}
+      TRAPD_IDLE: ${TRAPD_IDLE:-30}
+      TRAPD_MAX_CMDS: ${TRAPD_MAX_CMDS:-20}
+      TRAPD_LOG_MAX_BYTES: ${TRAPD_LOG_MAX_BYTES:-10485760}
+      TRAPD_LOG_MAX_FILES: ${TRAPD_LOG_MAX_FILES:-5}
+    ports:
+      - "${TRAPD_PG_PORT:-5432}:5432"
+      - "${TRAPD_MYSQL_PORT:-3306}:3306"
+      - "${TRAPD_VNC_PORT:-5900}:5900"
+      - "${TRAPD_RDP_PORT:-3389}:3389"
+      - "${TRAPD_MEMCACHED_PORT:-11211}:11211"
+      - "${TRAPD_RAW_HTTP_PORT:-8080}:8080"
+      - "${TRAPD_RAW_ES_PORT:-9200}:9200"
+      - "${TRAPD_RAW_MONGO_PORT:-27017}:27017"
+    volumes:
+      - ./trapd-logs:/var/log/trapd
+    networks:
+      - trap
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+          cpus: "0.5"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ===================================================================================
+  # OPTIONAL honeypots. Not started by a plain `docker compose up -d`; opt in per profile:
+  #     docker compose --profile cowrie --profile mailoney up -d
+  #
+  # Both sit on the `trap` network (172.31.60.0/24), so the DOCKER-USER egress rules
+  # apply to them too: they cannot make outbound connections. That is the point.
+  # Neither needs outbound access — Cowrie's default config is local-only, and
+  # Mailoney is configured with MAILONEY_DB_URL empty (no database).
+  #
+  # Pin the image tags/digests: `latest` is a moving target and an unreviewed update
+  # silently changes behavior. Check the digest with:
+  #     docker image inspect <image> --format '{{index .RepoDigests 0}}'
+  # ===================================================================================
+  cowrie:
+    profiles: ["cowrie"]
+    # Pin to a specific version. Check https://github.com/cowrie/cowrie/releases
+    image: cowrie/cowrie:latest
+    container_name: honeypot-cowrie
+    restart: unless-stopped
+    environment:
+      # Config via COWRIE_<SECTION>_<OPTION> variables (see Cowrie's docs/docker/README.rst)
+      - COWRIE_TELNET_ENABLED=${COWRIE_TELNET_ENABLED:-no}
+      - COWRIE_HONEYPOT_HOSTNAME=${COWRIE_HOSTNAME:-svr04}
+    ports:
+      - "${COWRIE_SSH_PORT:-2222}:2222"       # SSH   (real sshd probably owns host port 22)
+      - "${COWRIE_TELNET_PORT:-2223}:2223"    # Telnet (only answers if COWRIE_TELNET_ENABLED=yes)
+    volumes:
+      # Named volume for Cowrie's state (var/), bind mount for the log directory.
+      # The bind mount is nested inside the named volume — Docker mounts the
+      # named volume first, then the bind mount on top, so ./cowrie-logs gets
+      # Cowrie's log file and the named volume holds everything else under var/.
+      # The host directory must be writable by Cowrie's uid (see README).
+      - cowrie-var:/cowrie/cowrie-git/var
+      - ./cowrie-logs:/cowrie/cowrie-git/var/log/cowrie
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - trap
+    deploy:
+      resources:
+        limits:
+          memory: 256M       # Cowrie is Python; needs more than trapd
+          cpus: "0.5"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  mailoney:
+    profiles: ["mailoney"]
+    # Pin to a specific digest. The phin3has image is a community rebuild of the
+    # original t3chn0m4g3/mailoney. Verify the publisher before using:
+    #     docker image inspect ghcr.io/phin3has/mailoney:latest --format '{{.Config.Labels}}'
+    # Look for org.opencontainers.image.source pointing to a real repo.
+    # https://github.com/phin3has/mailoney
+    image: ghcr.io/phin3has/mailoney:latest   # TODO: pin to a digest
+    container_name: honeypot-mailoney
+    restart: unless-stopped
+    environment:
+      - MAILONEY_BIND_IP=0.0.0.0
+      - MAILONEY_BIND_PORT=2525               # unprivileged port inside the container
+      - MAILONEY_SERVER_NAME=${MAILONEY_SERVER_NAME:-mail.example.com}
+      - MAILONEY_CONN_TIMEOUT=30
+      - MAILONEY_DB_URL=                      # empty = no database, events only
+      - MAILONEY_LOG_JSON=true                # JSON Lines on stdout, read by CrowdSec via docker
+      - MAILONEY_LOG_LEVEL=INFO
+    ports:
+      - "${MAILONEY_PORT:-2525}:2525"         # real MX/submission services probably own host port 25
+    tmpfs:
+      - /tmp
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - trap
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.5"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  cowrie-var:
+
+networks:
+  trap:
+    driver: bridge
+    # NOTE: enable_ip_masquerade=false only disables NAT for outbound traffic.
+    # It does NOT block outbound connect(). Use host iptables rules on the
+    # bridge subnet to actually prevent egress (see README).
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+    ipam:
+      config:
+        - subnet: 172.31.60.0/24

@@ -27,6 +27,7 @@ type Config struct {
 var ValidNames = map[string]bool{
 	"ftp": true, "pop3": true, "imap": true, "redis": true,
 	"postgres": true, "mysql": true, "vnc": true, "rdp": true, "memcached": true,
+	"raw": true,
 }
 
 func Load() (*Config, error) {

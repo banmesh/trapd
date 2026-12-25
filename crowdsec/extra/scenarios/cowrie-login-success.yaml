@@ -1,0 +1,13 @@
+# A successful login against Cowrie is always fake. One is enough to ban.
+type: trigger
+name: local/cowrie-login-success
+description: "Successful login against the Cowrie honeypot (always fake)"
+filter: >
+  evt.Meta.log_type == 'cowrie' &&
+  evt.Meta.cowrie_eventid == 'cowrie.login.success'
+groupby: evt.Meta.source_ip
+blackhole: 1h
+labels:
+  service: ssh
+  type: bruteforce
+  remediation: true

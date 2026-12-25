@@ -1,0 +1,10 @@
+# /etc/crowdsec/acquis.d/mailoney.yaml   (optional: only with the "mailoney" compose profile)
+# Mailoney only logs to stdout, so CrowdSec reads it through the docker datasource
+# (needs /var/run/docker.sock in the CrowdSec container, which your compose already mounts).
+# stderr carries Mailoney's non-JSON start-up banner, so it is not followed.
+source: docker
+container_name:
+  - honeypot-mailoney
+follow_stderr: false
+labels:
+  type: mailoney

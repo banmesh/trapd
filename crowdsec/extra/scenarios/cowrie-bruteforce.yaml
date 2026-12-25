@@ -1,0 +1,15 @@
+type: leaky
+name: local/cowrie-bruteforce
+description: "Repeated login attempts against the Cowrie SSH/Telnet honeypot"
+filter: >
+  evt.Meta.log_type == 'cowrie' &&
+  evt.Meta.cowrie_eventid != nil &&
+  evt.Meta.cowrie_eventid in ['cowrie.login.failed']
+groupby: evt.Meta.source_ip
+capacity: 4
+leakspeed: 20s
+blackhole: 5m
+labels:
+  service: ssh
+  type: bruteforce
+  remediation: true

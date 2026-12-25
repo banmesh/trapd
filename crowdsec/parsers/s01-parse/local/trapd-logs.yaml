@@ -32,3 +32,10 @@ nodes:
     statics:
       - meta: trapd_command
         expression: "JsonExtract(evt.Line.Raw, 'command')"
+
+  - filter: "JsonExtract(evt.Line.Raw, 'event') == 'raw'"
+    statics:
+      - meta: trapd_raw_bytes
+        expression: "JsonExtract(evt.Line.Raw, 'bytes')"
+      - meta: trapd_raw_printable
+        expression: "JsonExtract(evt.Line.Raw, 'printable')"

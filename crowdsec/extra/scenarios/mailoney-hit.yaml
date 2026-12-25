@@ -1,0 +1,14 @@
+# /etc/crowdsec/scenarios/mailoney-hit.yaml
+# Many connections in a short time (banner grabbing / scanning), even without credentials.
+type: leaky
+name: local/mailoney-hit
+description: "Repeated connections to the Mailoney SMTP honeypot"
+filter: "evt.Meta.log_type == 'mailoney' && evt.Meta.mailoney_event == 'session_started'"
+groupby: evt.Meta.source_ip
+capacity: 5
+leakspeed: 1m
+blackhole: 5m
+labels:
+  service: smtp
+  type: scan
+  remediation: true

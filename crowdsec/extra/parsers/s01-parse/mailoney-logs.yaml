@@ -1,0 +1,28 @@
+# /etc/crowdsec/parsers/s01-parse/mailoney-logs.yaml
+# Mailoney JSON events (MAILONEY_LOG_JSON=true). Only session_started and session_ended carry the
+# client IP (credential_captured has none), so only those two are parsed.
+# session_ended carries a "credentials" array and a "mail" array only when something was captured;
+# JsonExtract returns nil when the key is missing and the array text when it exists.
+# Mailoney writes no timestamp, so the event time defaults to the line read time.
+name: local/mailoney-logs
+description: Parse Mailoney (SMTP honeypot) JSON events
+filter: >
+  evt.Line.Labels.type == 'mailoney' &&
+  JsonExtract(evt.Line.Raw, 'event') in ['session_started', 'session_ended'] &&
+  JsonExtract(evt.Line.Raw, 'src_ip') != nil
+onsuccess: next_stage
+
+nodes:
+  - statics:
+      - meta: log_type
+        value: mailoney
+      - meta: service
+        value: smtp
+      - meta: source_ip
+        expression: "JsonExtract(evt.Line.Raw, 'src_ip')"
+      - meta: mailoney_event
+        expression: "JsonExtract(evt.Line.Raw, 'event')"
+      - target: evt.Parsed.mailoney_has_credentials
+        expression: "JsonExtract(evt.Line.Raw, 'credentials') in [nil, ''] ? 'false' : 'true'"
+      - target: evt.Parsed.mailoney_has_mail
+        expression: "JsonExtract(evt.Line.Raw, 'mail') in [nil, ''] ? 'false' : 'true'"

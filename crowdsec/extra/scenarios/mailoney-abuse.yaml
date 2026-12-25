@@ -1,0 +1,16 @@
+# /etc/crowdsec/scenarios/mailoney-abuse.yaml
+# The session ended after sending credentials (AUTH) or a message body (DATA / relay attempt).
+type: trigger
+name: local/mailoney-abuse
+description: "SMTP credential harvesting or relay attempt against the Mailoney honeypot"
+filter: >
+  evt.Meta.log_type == 'mailoney' &&
+  evt.Meta.mailoney_event == 'session_ended' &&
+  (evt.Parsed.mailoney_has_credentials == 'true' ||
+   evt.Parsed.mailoney_has_mail == 'true')
+groupby: evt.Meta.source_ip
+blackhole: 5m
+labels:
+  service: smtp
+  type: scan
+  remediation: true

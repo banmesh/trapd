@@ -1,0 +1,12 @@
+type: leaky
+name: local/trapd-raw
+description: "trapd: probe on an arbitrary TCP port"
+filter: "evt.Meta.log_type == 'trapd_raw'"
+groupby: "evt.Meta.source_ip"
+capacity: 3
+leakspeed: "1m"
+blackhole: 10m
+labels:
+  service: raw
+  type: scan
+  remediation: true

@@ -14,4 +14,5 @@ var Registry = map[string]Handler{
 	"vnc":       VNC,
 	"rdp":       RDP,
 	"memcached": Memcached,
+	"raw":       Raw,
 }
