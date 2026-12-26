@@ -36,10 +36,12 @@ DEFAULT_PORTS = {
     "ldaps": 636,
     "snmp": 161,
     "smb": 445,
+    "socks": 1080,
     # extra honeypots (Cowrie, Mailoney) — not trapd
     "ssh": 22,
     "telnet": 23,
     "smtp": 25,
+
 }
 
 

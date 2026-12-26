@@ -89,6 +89,7 @@ exits 1 if any service failed.
 | smb	| banner "Server service" <br/>|
 | rsync	| Username, module, and an MD5 challenge response (hashcat -m 10)|
 | mssql	| Plaintext username and password, database, client hostname, app name|
+| socks	| SOCKS5 no-auth, SOCKS5 user/pass, SOCKS4, SOCKS4a|
 
 ### Verifying the log side
 

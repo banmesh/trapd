@@ -20,6 +20,7 @@ func TestLoadAcceptsConfiguredExtraServices(t *testing.T) {
 		{Name: "smb", Port: 445},
 		{Name: "rsync", Port: 873},
 		{Name: "mssql", Port: 1433},
+		{Name: "socks", Port: 1080},
 	}
 	if !reflect.DeepEqual(cfg.Services, want) {
 		t.Errorf("services = %#v, want %#v", cfg.Services, want)

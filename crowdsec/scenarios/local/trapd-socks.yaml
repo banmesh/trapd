@@ -1,0 +1,11 @@
+# trapd-socks.yaml
+type: trigger
+name: local/trapd-socks
+description: "trapd: SOCKS proxy attempt"
+filter: "evt.Meta.log_type == 'trapd_socks'"
+groupby: evt.Meta.source_ip
+blackhole: 1h
+labels:
+  service: socks
+  type: scan
+  remediation: true

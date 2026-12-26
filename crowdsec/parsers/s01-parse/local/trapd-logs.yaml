@@ -10,7 +10,7 @@ nodes:
       - target: evt.StrTime
         expression: "JsonExtract(evt.Line.Raw, 'ts')"
       - meta: log_type
-        expression: "sprintf('trapd_%s', JsonExtract(evt.Line.Raw, 'event'))"
+        expression: "'trapd_' + JsonExtract(evt.Line.Raw, 'event')"
       - meta: source_ip
         expression: "JsonExtract(evt.Line.Raw, 'src_ip')"
       - meta: service
@@ -85,7 +85,7 @@ nodes:
         expression: "JsonExtract(evt.Line.Raw, 'version')"
 
   # FTP scanner (MGLNDD_ probe)
-  - filter: "JsonExtract(evt.Line.Raw, 'event') == 'command' && JsonExtract(evt.Line.Raw, 'service') == 'ftp' && startsWith(JsonExtract(evt.Line.Raw, 'command'), 'MGLNDD_')"
+  - filter: "JsonExtract(evt.Line.Raw, 'event') == 'command' && JsonExtract(evt.Line.Raw, 'service') == 'ftp' && JsonExtract(evt.Line.Raw, 'command') contains 'MGLNDD_'"
     statics:
       - meta: trapd_probe
         expression: "'ftp_scanner'"
@@ -94,7 +94,7 @@ nodes:
   - filter: "JsonExtract(evt.Line.Raw, 'event') == 'command' && JsonExtract(evt.Line.Raw, 'service') != 'https' && JsonExtract(evt.Line.Raw, 'service') != 'tls'"
     statics:
       - meta: trapd_protocol_probe
-        expression: "startsWith(JsonExtract(evt.Line.Raw, 'command'), '\\u0016\\u0003') ? 'tls' : ''"
+        expression: "JsonExtract(evt.Line.Raw, 'command') contains '\\u0016\\u0003' ? 'tls' : ''"
 
   # Redis auth
   - filter: "JsonExtract(evt.Line.Raw, 'event') == 'login' && JsonExtract(evt.Line.Raw, 'service') == 'redis'"
@@ -155,3 +155,15 @@ nodes:
         expression: "'mssql_connect'"
       - meta: trapd_protocol
         expression: "'mssql'"
+
+  # SOCKS events — target host and port
+  - filter: "JsonExtract(evt.Line.Raw, 'event') == 'socks'"
+    statics:
+      - meta: trapd_socks_version
+        expression: "JsonExtract(evt.Line.Raw, 'version')"
+      - meta: trapd_socks_command
+        expression: "JsonExtract(evt.Line.Raw, 'command')"
+      - meta: trapd_target_host
+        expression: "JsonExtract(evt.Line.Raw, 'target_host')"
+      - meta: trapd_target_port
+        expression: "JsonExtract(evt.Line.Raw, 'target_port')"

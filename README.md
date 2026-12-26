@@ -62,6 +62,7 @@ TRAPD_SNMP_PORT=161
 TRAPD_SMB_PORT=445
 TRAPD_RSYNC_PORT=873
 TRAPD_MSSQL_PORT=1433
+TRAPD_SOCKS_PORT=1080
 # raw ports ( best fit in extra)
 TRAPD_RAW_HTTP_PORT=8080
 TRAPD_RAW_ES_PORT=9200
@@ -111,6 +112,7 @@ dedicated host with nothing else listening is the best setup.
 | rsync | 873 | 873 |  rsync |
 | mssql | 1433 | 1433 |  MSSQL |
 | snmp | 161 | 161 |  SNMP |
+| socks | 1080 | 1080 |  SOCKS4/4a/5|
 
 ### LDAP and LDAPS
 
@@ -358,7 +360,7 @@ services:
     build: .
     restart: unless-stopped
     environment:
-      TRAPD_SERVICES: "postgres:5432,mysql:3306,vnc:5900,rdp:3389,memcached:11211,ldap:389,ldaps:636,snmp:161,smb:445,rsync:873,mssql:1433"
+      TRAPD_SERVICES: "postgres:5432,mysql:3306,vnc:5900,rdp:3389,memcached:11211,ldap:389,ldaps:636,snmp:161,smb:445,rsync:873,mssql:1433,socks:1080"
       TRAPD_LOG: /var/log/trapd/trapd-extra.log
       TRAPD_TLS_CERT: /run/trapd/certs/fullchain.pem
       TRAPD_TLS_KEY: /run/trapd/certs/privkey.pem
@@ -380,6 +382,7 @@ services:
       - "${TRAPD_SMB_PORT:-445}:445"
       - "${TRAPD_RSYNC_PORT:-873}:873"
       - "${TRAPD_MSSQL_PORT:-1433}:1433"
+      - "${TRAPD_SOCKS_PORT:-1080}:1080"
     volumes:
       - ./trapd-logs:/var/log/trapd
       - ./certs:/run/trapd/certs:ro

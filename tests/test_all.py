@@ -21,6 +21,7 @@ TESTS = [
     ("snmp", "test_snmp"),
     ("rsync", "test_rsync"),
     ("mssql", "test_mssql"),
+    ("socks", "test_socks"),
 ]
 
 

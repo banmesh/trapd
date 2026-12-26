@@ -20,4 +20,5 @@ var Registry = map[string]Handler{
 	"ldaps":     LDAP,
 	"rsync":     Rsync,
 	"mssql":     MSSQL,
+	"socks":     SOCKS,
 }

@@ -1,0 +1,11 @@
+# trapd-rdp-login.yaml
+type: trigger
+name: local/trapd-rdp-login
+description: "trapd: RDP authentication attempt"
+filter: "evt.Meta.log_type == 'trapd_login' && evt.Meta.service == 'rdp'"
+groupby: evt.Meta.source_ip
+blackhole: 1h
+labels:
+  service: rdp
+  type: bruteforce
+  remediation: true

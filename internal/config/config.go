@@ -31,6 +31,7 @@ var ValidNames = map[string]bool{
 	"postgres": true, "mysql": true, "vnc": true, "rdp": true, "memcached": true,
 	"raw": true, "smb": true, "ldap": true, "ldaps": true,
 	"rsync": true, "mssql": true, "snmp": true,
+	"socks": true,
 }
 
 func Load() (*Config, error) {

@@ -1,0 +1,14 @@
+# trapd-portscan.yaml
+type: leaky
+name: local/trapd-portscan
+description: "trapd: port scan across multiple trapd ports from one source"
+filter: "evt.Meta.log_type == 'trapd_connect'"
+groupby: evt.Meta.source_ip
+distinct: evt.Meta.trapd_port     # ← only count unique ports
+capacity: 10
+leakspeed: 5s
+blackhole: 1h
+labels:
+  service: trapd
+  type: scan
+  remediation: true

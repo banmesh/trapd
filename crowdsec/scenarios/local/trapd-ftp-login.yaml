@@ -1,0 +1,11 @@
+# trapd-ftp-login.yaml
+type: trigger
+name: local/trapd-ftp-login
+description: "trapd: FTP authentication attempt"
+filter: "evt.Meta.log_type == 'trapd_login' && evt.Meta.service == 'ftp'"
+groupby: evt.Meta.source_ip
+blackhole: 1h
+labels:
+  service: ftp
+  type: bruteforce
+  remediation: true
