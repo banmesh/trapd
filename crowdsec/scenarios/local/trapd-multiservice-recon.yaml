@@ -18,21 +18,12 @@ filter: |
     'mssql',
     'snmp'
   ] &&
-  evt.Meta.log_type in [
-    'trapd_connect',
-    'trapd_login',
-    'trapd_command',
-    'trapd_raw',
-    'trapd_snmp'
-  ]
+  evt.Meta.log_type == 'trapd_connect'
 
 groupby: evt.Meta.source_ip
 
-# Count each service only once per bucket
-distinct: evt.Meta.service
-
-# Three different services trigger an alert
-capacity: 2
+# Three connections to different services in 5 minutes trigger an alert
+capacity: 3
 
 # One event leaks every 5 minutes
 leakspeed: 5m

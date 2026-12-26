@@ -5,7 +5,7 @@ filter: "evt.Meta.log_type == 'trapd_login'"
 groupby: evt.Meta.source_ip
 capacity: 3
 leakspeed: 10s
-blackhole: 1m
+blackhole: 10m
 labels:
   service: trapd
   type: bruteforce

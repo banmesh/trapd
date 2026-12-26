@@ -1,4 +1,4 @@
-# HTTP raw probes on port 8080
+# HTTP raw probes on port 8080 (container-side port from TRAPD_SERVICES raw:8080)
 type: leaky
 name: local/trapd-raw-http
 description: "trapd: HTTP probe on raw port 8080"

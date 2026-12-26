@@ -1,28 +1,32 @@
 # trapd-logs.yaml
 name: local/trapd-logs
 description: "Parse trapd honeypot JSON logs"
-filter: "evt.Line.Labels.type == 'trapd' && JsonExtract(evt.Line.Raw, 'event') != ''"
+filter: "evt.Line.Labels.type == 'trapd' && JsonExtract(evt.Line.Raw, 'event') != nil"
 onsuccess: next_stage
 
-statics:
-  - target: evt.StrTime
-    expression: "JsonExtract(evt.Line.Raw, 'ts')"
-  - meta: log_type
-    expression: "'trapd_' + JsonExtract(evt.Line.Raw, 'event')"
-  - meta: source_ip
-    expression: "JsonExtract(evt.Line.Raw, 'src_ip')"
-  - meta: service
-    expression: "JsonExtract(evt.Line.Raw, 'service')"
-  - meta: trapd_port
-    expression: "JsonExtract(evt.Line.Raw, 'port')"
-  - meta: trapd_src_port
-    expression: "JsonExtract(evt.Line.Raw, 'src_port')"
-
 nodes:
+  # Base fields for every event
+  - statics:
+      - target: evt.StrTime
+        expression: "JsonExtract(evt.Line.Raw, 'ts')"
+      - meta: log_type
+        expression: "sprintf('trapd_%s', JsonExtract(evt.Line.Raw, 'event'))"
+      - meta: source_ip
+        expression: "JsonExtract(evt.Line.Raw, 'src_ip')"
+      - meta: service
+        expression: "JsonExtract(evt.Line.Raw, 'service')"
+      - meta: trapd_port
+        expression: "JsonExtract(evt.Line.Raw, 'port')"
+      - meta: trapd_src_port
+        expression: "JsonExtract(evt.Line.Raw, 'src_port')"
+
+  # connect events
   - filter: "JsonExtract(evt.Line.Raw, 'event') == 'connect'"
     statics:
       - meta: trapd_event
         expression: "'connect'"
+
+  # login events — all protocols
   - filter: "JsonExtract(evt.Line.Raw, 'event') == 'login'"
     statics:
       - meta: trapd_user
@@ -45,56 +49,80 @@ nodes:
         expression: "JsonExtract(evt.Line.Raw, 'app')"
       - meta: trapd_module
         expression: "JsonExtract(evt.Line.Raw, 'module')"
+
+  # SMB login — hashcat field
   - filter: "JsonExtract(evt.Line.Raw, 'event') == 'login' && JsonExtract(evt.Line.Raw, 'service') == 'smb'"
     statics:
       - target: evt.Parsed.smb_hashcat
         expression: "JsonExtract(evt.Line.Raw, 'hashcat')"
+
+  # Rsync login — hashcat field
   - filter: "JsonExtract(evt.Line.Raw, 'event') == 'login' && JsonExtract(evt.Line.Raw, 'service') == 'rsync'"
     statics:
       - target: evt.Parsed.rsync_hashcat
         expression: "JsonExtract(evt.Line.Raw, 'hashcat')"
+
+  # command events
   - filter: "JsonExtract(evt.Line.Raw, 'event') == 'command'"
     statics:
       - meta: trapd_command
         expression: "JsonExtract(evt.Line.Raw, 'command')"
+
+  # raw events
   - filter: "JsonExtract(evt.Line.Raw, 'event') == 'raw'"
     statics:
       - meta: trapd_raw_bytes
         expression: "JsonExtract(evt.Line.Raw, 'bytes')"
       - meta: trapd_raw_printable
         expression: "JsonExtract(evt.Line.Raw, 'printable')"
+
+  # SNMP events
   - filter: "JsonExtract(evt.Line.Raw, 'event') == 'snmp'"
     statics:
       - meta: trapd_community
         expression: "JsonExtract(evt.Line.Raw, 'community')"
       - meta: trapd_snmp_version
         expression: "JsonExtract(evt.Line.Raw, 'version')"
-  - filter: "JsonExtract(evt.Line.Raw, 'event') == 'command' && JsonExtract(evt.Line.Raw, 'service') == 'ftp' && JsonExtract(evt.Line.Raw, 'command') startsWith 'MGLNDD_'"
+
+  # FTP scanner (MGLNDD_ probe)
+  - filter: "JsonExtract(evt.Line.Raw, 'event') == 'command' && JsonExtract(evt.Line.Raw, 'service') == 'ftp' && startsWith(JsonExtract(evt.Line.Raw, 'command'), 'MGLNDD_')"
     statics:
       - meta: trapd_probe
         expression: "'ftp_scanner'"
+
+  # TLS probe detection (0x16 0x03 at start of command)
   - filter: "JsonExtract(evt.Line.Raw, 'event') == 'command' && JsonExtract(evt.Line.Raw, 'service') != 'https' && JsonExtract(evt.Line.Raw, 'service') != 'tls'"
     statics:
       - meta: trapd_protocol_probe
-        expression: "JsonExtract(evt.Line.Raw, 'command') startsWith '\\u0016\\u0003' ? 'tls' : ''"
+        expression: "startsWith(JsonExtract(evt.Line.Raw, 'command'), '\\u0016\\u0003') ? 'tls' : ''"
+
+  # Redis auth
   - filter: "JsonExtract(evt.Line.Raw, 'event') == 'login' && JsonExtract(evt.Line.Raw, 'service') == 'redis'"
     statics:
       - meta: trapd_probe
         expression: "'redis_auth'"
       - meta: trapd_user
         expression: "JsonExtract(evt.Line.Raw, 'user')"
+
+  # Redis command
   - filter: "JsonExtract(evt.Line.Raw, 'event') == 'command' && JsonExtract(evt.Line.Raw, 'service') == 'redis'"
     statics:
       - meta: trapd_probe
         expression: "'redis_command'"
+
+  # FTP auth
   - filter: "JsonExtract(evt.Line.Raw, 'event') == 'login' && JsonExtract(evt.Line.Raw, 'service') == 'ftp'"
     statics:
       - meta: trapd_probe
         expression: "'ftp_auth'"
+
+  # IMAP connect
   - filter: "JsonExtract(evt.Line.Raw, 'event') == 'connect' && JsonExtract(evt.Line.Raw, 'service') == 'imap'"
     statics:
       - meta: trapd_probe
         expression: "'imap_connect'"
+
+  # RDP protocol probe
   - filter: "JsonExtract(evt.Line.Raw, 'event') == 'command' && JsonExtract(evt.Line.Raw, 'service') == 'rdp'"
     statics:
       - meta: trapd_probe
@@ -103,6 +131,8 @@ nodes:
         expression: "'rdp'"
       - meta: trapd_command
         expression: "JsonExtract(evt.Line.Raw, 'command')"
+
+  # SMB protocol probe (command event)
   - filter: "JsonExtract(evt.Line.Raw, 'event') == 'command' && JsonExtract(evt.Line.Raw, 'service') == 'smb'"
     statics:
       - meta: trapd_probe
@@ -111,10 +141,14 @@ nodes:
         expression: "'smb'"
       - meta: trapd_command
         expression: "JsonExtract(evt.Line.Raw, 'command')"
+
+  # SMB connect
   - filter: "JsonExtract(evt.Line.Raw, 'event') == 'connect' && JsonExtract(evt.Line.Raw, 'service') == 'smb'"
     statics:
       - meta: trapd_probe
         expression: "'smb_connect'"
+
+  # MSSQL connect
   - filter: "JsonExtract(evt.Line.Raw, 'event') == 'connect' && JsonExtract(evt.Line.Raw, 'service') == 'mssql'"
     statics:
       - meta: trapd_probe
