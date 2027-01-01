@@ -6,7 +6,7 @@ import (
 )
 
 func TestLoadAcceptsConfiguredExtraServices(t *testing.T) {
-	t.Setenv("TRAPD_SERVICES", "ldap:389,ldaps:636,snmp:161,smb:445,rsync:873,mssql:1433")
+	t.Setenv("TRAPD_SERVICES", "ldap:389,ldaps:636,snmp:161,smb:445,rsync:873,mssql:1433,socks:1080")
 
 	cfg, err := Load()
 	if err != nil {
